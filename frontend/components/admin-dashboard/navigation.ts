@@ -1,6 +1,6 @@
 'use client';
 
-import { Award, BarChart3, Gavel } from 'lucide-react';
+import { Award, BarChart3, FileText, Gavel } from 'lucide-react';
 import type { ComponentType } from 'react';
 
 import { canAccessAdmin } from '@/lib/admin-access';
@@ -31,6 +31,12 @@ const adminNavItems: AdminNavItem[] = [
     icon: BarChart3,
     label: 'Platform Analytics',
     href: '/admin/analytics',
+    visibleFor: ['admin'],
+  },
+  {
+    icon: FileText,
+    label: 'Agreement Templates',
+    href: '/admin/templates',
     visibleFor: ['admin'],
   },
 ];
