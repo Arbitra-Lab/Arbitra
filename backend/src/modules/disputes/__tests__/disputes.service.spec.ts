@@ -29,6 +29,9 @@ import { LockService } from '../../../common/lock';
 import { IdempotencyService } from '../../../common/idempotency';
 import { DisputeSlaService } from '../dispute-sla.service';
 import { DisputeAssignmentService } from '../dispute-assignment.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SavedDisputeSearch } from '../entities/saved-dispute-search.entity';
+import { DisputeSearchIndexService } from '../dispute-search-index.service';
 
 describe('DisputesService', () => {
   let service: DisputesService;
@@ -184,6 +187,29 @@ describe('DisputesService', () => {
                 fn: () => Promise<unknown>,
               ) => fn(),
             ),
+          },
+        },
+        {
+          provide: getRepositoryToken(SavedDisputeSearch),
+          useValue: {
+            find: jest.fn(),
+            findOne: jest.fn(),
+            create: jest.fn(),
+            save: jest.fn(),
+            remove: jest.fn(),
+          },
+        },
+        {
+          provide: EventEmitter2,
+          useValue: {
+            emit: jest.fn(),
+          },
+        },
+        {
+          provide: DisputeSearchIndexService,
+          useValue: {
+            isEnabled: jest.fn().mockReturnValue(false),
+            search: jest.fn().mockResolvedValue([]),
           },
         },
       ],

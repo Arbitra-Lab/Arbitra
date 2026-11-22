@@ -17,6 +17,9 @@ import { LockService } from '../../../common/lock';
 import { IdempotencyService } from '../../../common/idempotency';
 import { DisputeSlaService } from '../dispute-sla.service';
 import { DisputeAssignmentService } from '../dispute-assignment.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SavedDisputeSearch } from '../entities/saved-dispute-search.entity';
+import { DisputeSearchIndexService } from '../dispute-search-index.service';
 
 describe('DisputesService – Pagination', () => {
   let service: DisputesService;
@@ -96,6 +99,15 @@ describe('DisputesService – Pagination', () => {
         { provide: DataSource, useValue: mockDataSource },
         { provide: LockService, useValue: mockLockService },
         { provide: IdempotencyService, useValue: mockIdempotencyService },
+        {
+          provide: getRepositoryToken(SavedDisputeSearch),
+          useValue: { find: jest.fn(), findOne: jest.fn(), create: jest.fn(), save: jest.fn(), remove: jest.fn() },
+        },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        {
+          provide: DisputeSearchIndexService,
+          useValue: { isEnabled: jest.fn().mockReturnValue(false), search: jest.fn().mockResolvedValue([]) },
+        },
       ],
     }).compile();
     service = module.get<DisputesService>(DisputesService);
@@ -184,7 +196,7 @@ describe('DisputesService – Pagination', () => {
       await service.findAll({ agreementId: 'agr-uuid' });
 
       expect(qb.andWhere).toHaveBeenCalledWith(
-        'dispute.agreementId = :agreementId',
+        'agreement.id = :agreementId',
         { agreementId: 'agr-uuid' },
       );
     });

@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository, DataSource, In, Brackets } from 'typeorm';
 import {
@@ -78,6 +78,8 @@ export class DisputesService {
     private readonly agreementRepository: Repository<RentAgreement>,
     @InjectRepository(User)
     private readonly userRepository: Repository<User>,
+    @InjectRepository(SavedDisputeSearch)
+    private readonly savedSearchRepository: Repository<SavedDisputeSearch>,
     private readonly auditService: AuditService,
     private readonly dataSource: DataSource,
     private readonly lockService: LockService,
@@ -85,6 +87,7 @@ export class DisputesService {
     private readonly slaService: DisputeSlaService,
     private readonly assignmentService: DisputeAssignmentService,
     private readonly eventEmitter: EventEmitter2,
+    private readonly searchIndexService: DisputeSearchIndexService,
   ) {}
 
   /**
@@ -299,10 +302,10 @@ export class DisputesService {
       qb.andWhere(new Brackets((b) => {
         b.where('LOWER(dispute.description) LIKE :q', { q })
           .orWhere('LOWER(dispute.disputeId) LIKE :q', { q })
-          .orWhere('LOWER(COALESCE(dispute.resolution, '')) LIKE :q', { q })
+          .orWhere("LOWER(COALESCE(dispute.resolution, '')) LIKE :q", { q })
           .orWhere('LOWER(initiator.email) LIKE :q', { q })
-          .orWhere('LOWER(COALESCE(initiator.firstName, '')) LIKE :q', { q })
-          .orWhere('LOWER(COALESCE(initiator.lastName, '')) LIKE :q', { q });
+          .orWhere("LOWER(COALESCE(initiator.firstName, '')) LIKE :q", { q })
+          .orWhere("LOWER(COALESCE(initiator.lastName, '')) LIKE :q", { q });
       }));
     }
     if (query.arbiterId) qb.andWhere('(dispute.resolvedBy = :arbiterId OR dispute.arbiter_id = :arbiterId)', { arbiterId: query.arbiterId });

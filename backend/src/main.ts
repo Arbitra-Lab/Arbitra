@@ -26,13 +26,22 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { RateLimitInterceptor } from './common/interceptors/rate-limit.interceptor';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from './common/services/logger.service';
-import { registerGracefulShutdown } from './config/graceful-shutdown';
+import {
+  DrainableQueue,
+  ShutdownServer,
+  registerGracefulShutdown,
+} from './config/graceful-shutdown';
+import { ShutdownState } from './config/shutdown-state';
 import { HealthService } from './health/health.service';
 import { QueueManagementService } from './modules/queues/services/queue-management.service';
+import { RedisConnectionFactory } from './common/redis/redis-connection.factory';
+import { getQueueToken } from '@nestjs/bull';
+import {
+  DEAD_LETTER_QUEUE_NAME,
+  WORKER_QUEUE_NAMES,
+} from './modules/queues/queues.constants';
 
 const bootstrapLogger = new Logger('Bootstrap');
-
-// Graceful shutdown state
 let isShuttingDown = false;
 let activeConnections = 0;
 
@@ -224,23 +233,14 @@ async function bootstrap() {
     });
   });
 
-  const shutdownTimeoutMs = parseInt(
+  const configuredTimeout = parseInt(
     process.env.GRACEFUL_SHUTDOWN_TIMEOUT || '30000',
     10,
   );
-
-  const closeHttpServer = async () => {
-    await new Promise<void>((resolve, reject) => {
-      server.close((error?: Error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve();
-      });
-    });
-    bootstrapLogger.log('HTTP server closed');
-  };
+  const shutdownTimeoutMs =
+    Number.isFinite(configuredTimeout) && configuredTimeout > 0
+      ? configuredTimeout
+      : 30_000;
 
   const waitForActiveConnections = async () => {
     const startTime = Date.now();
@@ -283,9 +283,45 @@ async function bootstrap() {
     }
   };
 
-  registerGracefulShutdown(app, {
+  const queues = [...WORKER_QUEUE_NAMES, DEAD_LETTER_QUEUE_NAME]
+    .map((name) => {
+      try {
+        return app.get<DrainableQueue>(getQueueToken(name), { strict: false });
+      } catch {
+        bootstrapLogger.warn(`Queue ${name} is not registered, skipping drain`);
+        return null;
+      }
+    })
+    .filter((queue): queue is DrainableQueue => queue !== null);
+
+  const redisFactory = app.get(RedisConnectionFactory);
+  const checkpoints = [
+    {
+      name: 'database connections',
+      close: async () => {
+        try {
+          const dataSource = app.get('DataSource', { strict: false });
+          if (dataSource?.isInitialized) {
+            await dataSource.destroy();
+          }
+        } catch {
+          bootstrapLogger.debug('No DataSource registered, skipping');
+        }
+      },
+    },
+    {
+      name: 'Redis clients',
+      close: () => redisFactory.closeAll(),
+    },
+  ];
+
+  const shutdown = registerGracefulShutdown(app, {
+    state: app.get(ShutdownState),
     logger: bootstrapLogger,
     timeoutMs: shutdownTimeoutMs,
+    server: server as ShutdownServer,
+    queues,
+    checkpoints,
     onShutdownStart: () => {
       if (isShuttingDown) {
         return;
@@ -305,7 +341,6 @@ async function bootstrap() {
       }
     },
     beforeAppClose: async () => {
-      await closeHttpServer();
       await waitForActiveConnections();
       await drainQueues();
     },
@@ -313,6 +348,7 @@ async function bootstrap() {
 
   process.on('uncaughtException', (error) => {
     bootstrapLogger.error('Uncaught Exception:', error);
+    void shutdown('uncaughtException');
   });
 
   process.on('unhandledRejection', (reason, promise) => {
@@ -322,6 +358,7 @@ async function bootstrap() {
       'reason:',
       reason,
     );
+    void shutdown('unhandledRejection');
   });
 }
 void bootstrap();
