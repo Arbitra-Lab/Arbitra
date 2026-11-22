@@ -12,6 +12,7 @@ import { DisputeSlaReconcilerService } from './dispute-sla-reconciler.service';
 import { DisputeNotificationService } from './dispute-notification.service';
 import { DisputeEvidenceEncryptionService } from './dispute-evidence-encryption.service';
 import { EncryptionModule } from '../../common/services/encryption.module';
+import { DisputeSearchIndexService } from './dispute-search-index.service';
 import { Dispute } from './entities/dispute.entity';
 import { DisputeEvidence } from './entities/dispute-evidence.entity';
 import { DisputeComment } from './entities/dispute-comment.entity';
@@ -19,6 +20,7 @@ import { DisputeEvent } from './entities/dispute-event.entity';
 import { Arbiter } from './entities/arbiter.entity';
 import { ArbiterApplication } from './entities/arbiter-application.entity';
 import { DisputeVote } from './entities/dispute-vote.entity';
+import { SavedDisputeSearch } from './entities/saved-dispute-search.entity';
 import { RentAgreement } from '../rent/entities/rent-contract.entity';
 import { User } from '../users/entities/user.entity';
 import { AuditModule } from '../audit/audit.module';
@@ -35,6 +37,7 @@ import { KycModule } from '../kyc/kyc.module';
       Arbiter,
       ArbiterApplication,
       DisputeVote,
+      SavedDisputeSearch,
       RentAgreement,
       User,
     ]),
@@ -54,6 +57,7 @@ import { KycModule } from '../kyc/kyc.module';
     DisputeNotificationService,
     ArbiterOnboardingService,
     DisputeEvidenceEncryptionService,
+    DisputeSearchIndexService,
   ],
   exports: [
     DisputesService,
