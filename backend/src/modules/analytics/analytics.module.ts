@@ -6,6 +6,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
 import { AnalyticsController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
+import { AdminAnalyticsService } from './admin-analytics.service';
 import { AnalyticsRollupService } from './analytics-rollup.service';
 import { Property } from '../properties/entities/property.entity';
 import { PropertyInquiry } from '../inquiries/entities/property-inquiry.entity';
@@ -14,6 +15,9 @@ import { AnalyticsRollupWatermark } from './entities/analytics-rollup-watermark.
 import { User } from '../users/entities/user.entity';
 import { Payment } from '../payments/entities/payment.entity';
 import { Dispute } from '../disputes/entities/dispute.entity';
+import { Arbiter } from '../disputes/entities/arbiter.entity';
+import { DisputeVote } from '../disputes/entities/dispute-vote.entity';
+import { RentAgreement } from '../rent/entities/rent-contract.entity';
 import { MonitoringModule } from '../monitoring/monitoring.module';
 import { AnalyticsEventPublisher } from './realtime/analytics-event.publisher';
 import { RealtimeAnalyticsService } from './realtime/realtime-analytics.service';
@@ -32,6 +36,9 @@ import { RealtimeAnalyticsController } from './realtime/realtime-analytics.contr
       User,
       Payment,
       Dispute,
+      DisputeVote,
+      RentAgreement,
+      Arbiter,
     ]),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
@@ -48,6 +55,7 @@ import { RealtimeAnalyticsController } from './realtime/realtime-analytics.contr
   controllers: [AnalyticsController, RealtimeAnalyticsController],
   providers: [
     AnalyticsService,
+    AdminAnalyticsService,
     AnalyticsRollupService,
     AnalyticsEventPublisher,
     RealtimeAnalyticsService,
@@ -57,6 +65,7 @@ import { RealtimeAnalyticsController } from './realtime/realtime-analytics.contr
   ],
   exports: [
     AnalyticsService,
+    AdminAnalyticsService,
     AnalyticsRollupService,
     AnalyticsEventPublisher,
     RealtimeAnalyticsService,
