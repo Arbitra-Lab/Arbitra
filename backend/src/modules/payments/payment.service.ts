@@ -58,6 +58,12 @@ import { RefundEscrowDto, ReleaseEscrowDto } from '../stellar/dto/escrow.dto';
 import { TransactionStatus } from '../stellar/entities/stellar-transaction.entity';
 import { Idempotent, IdempotencyService } from '../../common/idempotency';
 import { FraudHooksService } from '../fraud/fraud-hooks.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  ANALYTICS_EVENT_CHANNEL,
+  AnalyticsEventType,
+  PaymentOutcome,
+} from '../analytics/realtime/analytics-event.types';
 
 @Injectable()
 export class PaymentService {
@@ -79,7 +85,31 @@ export class PaymentService {
     private readonly dataSource: DataSource,
     private readonly fraudHooksService: FraudHooksService,
     private readonly ledgerService: LedgerService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
+
+  /**
+   * Stream a payment outcome to the real-time analytics platform. Best-effort:
+   * swallows failures so the metrics path can never affect payment processing.
+   */
+  private emitPaymentAnalytics(
+    payment: Payment,
+    outcome: PaymentOutcome,
+  ): void {
+    try {
+      this.eventEmitter.emit(ANALYTICS_EVENT_CHANNEL, {
+        type: AnalyticsEventType.PAYMENT,
+        occurredAt: Date.now(),
+        paymentId: payment.id,
+        userId: payment.userId,
+        outcome,
+        amountMinor: Math.round(Number(payment.amount) * 100),
+        currency: payment.currency,
+      });
+    } catch {
+      // Intentionally ignored — see method contract.
+    }
+  }
 
   @Locked({
     key: (dto: CreatePaymentRecordDto) =>
@@ -159,6 +189,7 @@ export class PaymentService {
         idempotencyKey,
       });
       await this.paymentRepository.save(failedPayment);
+      this.emitPaymentAnalytics(failedPayment, PaymentOutcome.FAILED);
       await this.notificationsService.notify(
         userId,
         'Payment failed',
@@ -228,6 +259,7 @@ export class PaymentService {
       return saved;
     });
     this.logger.log(`Payment recorded: ${savedPayment.id}`);
+    this.emitPaymentAnalytics(savedPayment, PaymentOutcome.COMPLETED);
 
     void this.fraudHooksService.onPaymentRecorded({
       userId,
