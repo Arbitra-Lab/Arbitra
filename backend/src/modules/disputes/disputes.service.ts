@@ -42,6 +42,12 @@ import {
 } from '../../common/errors/domain-errors';
 import { DisputeSlaService, DisputeSlaState } from './dispute-sla.service';
 import { DisputeAssignmentService } from './dispute-assignment.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import {
+  ANALYTICS_EVENT_CHANNEL,
+  AnalyticsEventType,
+  DisputePhase,
+} from '../analytics/realtime/analytics-event.types';
 import { realtimeEvents } from '../notifications/realtime-event-bus';
 
 export interface DisputeSlaStatusDto {
@@ -78,6 +84,7 @@ export class DisputesService {
     private readonly idempotencyService: IdempotencyService,
     private readonly slaService: DisputeSlaService,
     private readonly assignmentService: DisputeAssignmentService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   /**
@@ -180,6 +187,15 @@ export class DisputesService {
       });
 
       await queryRunner.commitTransaction();
+
+      // Stream the opened dispute to the real-time analytics platform.
+      this.eventEmitter.emit(ANALYTICS_EVENT_CHANNEL, {
+        type: AnalyticsEventType.DISPUTE,
+        occurredAt: Date.now(),
+        disputeId: savedDispute.id,
+        phase: DisputePhase.OPENED,
+        category: savedDispute.disputeType,
+      });
 
       // Auto-assign an arbiter (best-effort — creation must not fail if no
       // eligible arbiter is available).
@@ -581,6 +597,13 @@ export class DisputesService {
 
       await queryRunner.commitTransaction();
 
+      // Stream the resolution to the real-time analytics platform.
+      this.eventEmitter.emit(ANALYTICS_EVENT_CHANNEL, {
+        type: AnalyticsEventType.DISPUTE,
+        occurredAt: Date.now(),
+        disputeId: dispute.id,
+        phase: DisputePhase.RESOLVED,
+        category: dispute.disputeType,
       // #12 — notify both parties that the dispute (and any linked escrow)
       // has been resolved. These go through the rate-limited socket channel.
       const partyIds = this.disputePartyIds(dispute);

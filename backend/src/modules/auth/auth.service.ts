@@ -3,6 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import * as bcrypt from 'bcryptjs';
 import * as crypto from 'crypto';
 import { EmailService } from '../notifications/email.service';
@@ -29,6 +30,10 @@ import {
   DuplicateEntryError,
 } from '../../common/errors/domain-errors';
 import { ErrorCode } from '../../common/errors/error-codes';
+import {
+  ANALYTICS_EVENT_CHANNEL,
+  AnalyticsEventType,
+} from '../analytics/realtime/analytics-event.types';
 
 const SALT_ROUNDS = 12;
 const MAX_FAILED_ATTEMPTS = 5;
@@ -50,6 +55,7 @@ export class AuthService {
     private referralService: ReferralService,
     private readonly loggerService: LoggerService,
     private readonly lockService: LockService,
+    private readonly eventEmitter: EventEmitter2,
   ) {}
 
   @Logging({ service: 'AuthService' })
@@ -110,6 +116,15 @@ export class AuthService {
     }
 
     this.logger.log(`User registered successfully: ${savedUser.id}`);
+
+    // Stream the signup to the real-time analytics platform. Fire-and-forget:
+    // a metrics failure must never break registration.
+    this.eventEmitter.emit(ANALYTICS_EVENT_CHANNEL, {
+      type: AnalyticsEventType.USER_SIGNUP,
+      occurredAt: Date.now(),
+      userId: savedUser.id,
+      role: savedUser.role,
+    });
 
     // Send verification email asynchronously
     this.emailService
