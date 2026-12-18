@@ -8,6 +8,8 @@ import {
   ShieldCheck,
   Bell,
   User,
+  MessageSquare,
+  BarChart3,
 } from 'lucide-react';
 
 export const userNavItems: navItems[] = [
@@ -37,9 +39,19 @@ export const userNavItems: navItems[] = [
     icon: Flag,
   },
   {
+    name: 'Messages',
+    href: '/user/messages',
+    icon: MessageSquare,
+  },
+  {
     name: 'Notifications',
     href: '/user/notifications',
     icon: Bell,
+  },
+  {
+    name: 'Analytics',
+    href: '/user/analytics',
+    icon: BarChart3,
   },
   {
     name: 'Security',

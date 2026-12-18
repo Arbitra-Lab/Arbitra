@@ -6,6 +6,7 @@ import { EventEmitterModule } from '@nestjs/event-emitter';
 import { JwtModule } from '@nestjs/jwt';
 import { AnalyticsController } from './analytics.controller';
 import { AnalyticsService } from './analytics.service';
+import { AdminAnalyticsService } from './admin-analytics.service';
 import { AnalyticsRollupService } from './analytics-rollup.service';
 import { Property } from '../properties/entities/property.entity';
 import { PropertyInquiry } from '../inquiries/entities/property-inquiry.entity';
@@ -21,6 +22,12 @@ import { RealtimeAnalyticsGateway } from './realtime/realtime-analytics.gateway'
 import { AnomalyDetectorService } from './realtime/anomaly-detector.service';
 import { RealtimeValidationService } from './realtime/realtime-validation.service';
 import { RealtimeAnalyticsController } from './realtime/realtime-analytics.controller';
+import { Arbiter } from '../disputes/entities/arbiter.entity';
+import { Dispute } from '../disputes/entities/dispute.entity';
+import { DisputeVote } from '../disputes/entities/dispute-vote.entity';
+import { Payment } from '../payments/entities/payment.entity';
+import { RentAgreement } from '../rent/entities/rent-contract.entity';
+import { User } from '../users/entities/user.entity';
 
 @Module({
   imports: [
@@ -32,6 +39,12 @@ import { RealtimeAnalyticsController } from './realtime/realtime-analytics.contr
       User,
       Payment,
       Dispute,
+      Dispute,
+      DisputeVote,
+      RentAgreement,
+      Payment,
+      User,
+      Arbiter,
     ]),
     ScheduleModule.forRoot(),
     EventEmitterModule.forRoot(),
@@ -61,5 +74,8 @@ import { RealtimeAnalyticsController } from './realtime/realtime-analytics.contr
     AnalyticsEventPublisher,
     RealtimeAnalyticsService,
   ],
+  controllers: [AnalyticsController],
+  providers: [AnalyticsService, AdminAnalyticsService, AnalyticsRollupService],
+  exports: [AnalyticsService, AdminAnalyticsService, AnalyticsRollupService],
 })
 export class AnalyticsModule {}

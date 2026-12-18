@@ -14,8 +14,10 @@ import {
   useTenantDispute,
   useAddDisputeComment,
 } from '@/lib/query/hooks/use-tenant-dispute';
+import { useOfflineStatus } from '@/lib/offline/hooks';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/authStore';
+import { EvidenceGallery } from '@/components/common/EvidenceGallery';
 
 interface DisputeDetailProps {
   disputeId: string;
@@ -50,13 +52,54 @@ export function DisputeDetail({
   className = '',
 }: DisputeDetailProps) {
   const { user } = useAuthStore();
+  const draftKey = `dispute-comment-draft:${disputeId}`;
   const [newComment, setNewComment] = useState('');
-  const { data: dispute, isLoading, error } = useTenantDispute(disputeId);
+  const { isOnline } = useOfflineStatus();
+  const { data: disputeData, isLoading, error } = useTenantDispute(disputeId);
   const addCommentMutation = useAddDisputeComment();
+  const cacheKey = `offline-dispute:${disputeId}`;
+  const [cachedDispute, setCachedDispute] = React.useState<any | null>(null);
+
+  React.useEffect(() => {
+    if (disputeData && typeof window !== 'undefined') {
+      localStorage.setItem(cacheKey, JSON.stringify(disputeData));
+      setCachedDispute(disputeData);
+    }
+  }, [cacheKey, disputeData]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const raw = localStorage.getItem(cacheKey);
+    if (raw) {
+      try { setCachedDispute(JSON.parse(raw)); } catch {}
+    }
+  }, [cacheKey]);
+
+  const dispute = disputeData ?? cachedDispute;
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const saved = localStorage.getItem(draftKey);
+    if (saved) setNewComment(saved);
+  }, [draftKey]);
+
+  React.useEffect(() => {
+    if (typeof window === 'undefined') return;
+    if (newComment) localStorage.setItem(draftKey, newComment);
+    else localStorage.removeItem(draftKey);
+  }, [draftKey, newComment]);
 
   const handleSubmitComment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!newComment.trim() || !dispute || addCommentMutation.isPending) return;
+    if (!isOnline && typeof window !== 'undefined') {
+      const queueKey = `offline-dispute-comments:${dispute.id}`;
+      const existing = JSON.parse(localStorage.getItem(queueKey) || '[]');
+      existing.push({ content: newComment.trim(), createdAt: new Date().toISOString() });
+      localStorage.setItem(queueKey, JSON.stringify(existing));
+      setNewComment('');
+      return;
+    }
     addCommentMutation.mutate(
       { disputeId: dispute.id, content: newComment.trim() },
       { onSuccess: () => setNewComment('') },
@@ -206,34 +249,15 @@ export function DisputeDetail({
           <h2 className="text-base font-bold text-white mb-4">
             Evidence ({dispute.evidence.length})
           </h2>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {dispute.evidence.map((ev) => (
-              <div
-                key={ev.id}
-                className="bg-white/5 border border-white/10 rounded-xl p-4 hover:bg-white/10 transition-all cursor-pointer"
-              >
-                <div className="flex items-start gap-3 mb-3">
-                  <FileText
-                    size={16}
-                    className="text-neutral-500/40 mt-0.5 shrink-0"
-                  />
-                  <div className="min-w-0">
-                    <p className="font-medium text-white truncate text-sm">
-                      {ev.filename}
-                    </p>
-                    <p className="text-xs text-neutral-200/40 mt-0.5">
-                      {formatDistanceToNow(new Date(ev.uploadedAt), {
-                        addSuffix: true,
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <button className="w-full text-xs font-semibold text-brand-accent hover:text-brand-accent/80 transition-colors text-left">
-                  Download
-                </button>
-              </div>
-            ))}
-          </div>
+          <EvidenceGallery
+            items={dispute.evidence.map((ev) => ({
+              id: ev.id,
+              label: ev.filename,
+              type: ev.type,
+              url: ev.url,
+              uploadedAt: ev.uploadedAt,
+            }))}
+          />
         </div>
       )}
 
@@ -313,7 +337,7 @@ export function DisputeDetail({
                     disabled={
                       !newComment.trim() || addCommentMutation.isPending
                     }
-                    className="px-4 py-2 bg-brand-blue hover:bg-brand-blue-dark text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2"
+                    className="min-h-11 px-4 py-2 bg-brand-blue hover:bg-brand-blue-dark text-white rounded-xl text-sm font-semibold disabled:opacity-50 transition-colors flex items-center gap-2 touch-manipulation"
                   >
                     {addCommentMutation.isPending && (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
