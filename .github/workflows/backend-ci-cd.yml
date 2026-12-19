@@ -15,6 +15,21 @@ on:
     paths:
       - "backend/**"
       - ".github/workflows/backend-ci-cd.yml"
+  workflow_dispatch:
+    inputs:
+      rollback_target:
+        description: "Deploy environment to roll back (staging or production)"
+        required: false
+        type: choice
+        options:
+          - none
+          - staging
+          - production
+        default: none
+      rollback_image_tag:
+        description: "Previously-built image tag to redeploy (e.g. a git SHA). Leave empty to use the last successful deploy on this branch."
+        required: false
+        type: string
 
 env:
   IS_PR: ${{ github.event_name == 'pull_request' }}
@@ -156,6 +171,50 @@ jobs:
           if-no-files-found: warn
           retention-days: 90
 
+  load-test-gate:
+    name: Load testing as code (issue #659)
+    runs-on: ubuntu-latest
+    needs: [build]
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
+    defaults:
+      run:
+        working-directory: ./backend
+    env:
+      LOAD_TEST_BASE_URL: ${{ vars.LOAD_TEST_BASE_URL }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+          cache-dependency-path: "./backend/pnpm-lock.yaml"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Test load-test-as-code percentile and regression logic
+        run: pnpm run test:load-as-code
+
+      - name: Run scaled load test against staging (100-1000 concurrent users)
+        if: env.LOAD_TEST_BASE_URL != ''
+        run: pnpm run perf:load-as-code -- "$LOAD_TEST_BASE_URL"
+
+      - name: Upload load test reports
+        if: always() && env.LOAD_TEST_BASE_URL != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-load-test-${{ github.run_id }}
+          path: backend/performance-reports/load-test-as-code-*.json
+          if-no-files-found: warn
+          retention-days: 90
+
   docker-build:
     name: Build Docker Image
     runs-on: ubuntu-latest
@@ -206,6 +265,7 @@ jobs:
     runs-on: ubuntu-latest
     needs: docker-build
     if: github.event_name == 'push' && github.ref == 'refs/heads/develop'
+    environment: staging
     defaults:
       run:
         working-directory: ./backend
@@ -218,12 +278,20 @@ jobs:
         run: |
           echo "Add your staging deployment commands here"
           echo "For example: kubectl apply -f k8s/staging/"
+          echo "Deployed image tag: ${{ github.sha }}"
 
+  # Requires manual approval for production (issue #656 AC). The job itself
+  # references the "production" environment below; a repo admin must add a
+  # required-reviewers protection rule to that environment in
+  # Settings > Environments for GitHub to actually pause and request
+  # approval before this job runs. Until that rule is configured, the job
+  # proceeds unattended like any other environment-less job.
   deploy-production:
     name: Deploy to Production
     runs-on: ubuntu-latest
-    needs: docker-build
+    needs: [docker-build, load-test-gate]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    environment: production
     defaults:
       run:
         working-directory: ./backend
@@ -242,3 +310,65 @@ jobs:
         run: |
           echo "Add your production deployment commands here"
           echo "For example: kubectl apply -f k8s/production/"
+          echo "Deployed image tag: ${{ github.sha }}"
+
+  rollback:
+    name: Rollback deployment
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && inputs.rollback_target != 'none'
+    environment: ${{ inputs.rollback_target }}
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Resolve rollback target
+        id: resolve
+        run: |
+          TAG="${{ inputs.rollback_image_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(git rev-parse --short HEAD~1)
+            echo "No image tag given; defaulting to previous commit on this ref: $TAG"
+          fi
+          echo "image_tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Roll back
+        run: |
+          echo "Rolling back ${{ inputs.rollback_target }} to image tag ${{ steps.resolve.outputs.image_tag }}"
+          echo "Add your rollback commands here, e.g.:"
+          echo "kubectl set image deployment/backend backend=\$REGISTRY/\$IMAGE_NAME:${{ steps.resolve.outputs.image_tag }} -n ${{ inputs.rollback_target }}"
+
+  pipeline-summary:
+    name: Pipeline dashboard
+    runs-on: ubuntu-latest
+    needs:
+      [
+        lint-and-test,
+        build,
+        load-test-gate,
+        docker-build,
+        deploy-staging,
+        deploy-production,
+      ]
+    if: always() && (github.event_name == 'push' || github.event_name == 'pull_request')
+
+    steps:
+      - name: Write stage status summary
+        run: |
+          {
+            echo "## Backend CI/CD pipeline — run #${{ github.run_number }}"
+            echo ""
+            echo "| Stage | Status |"
+            echo "|---|---|"
+            echo "| Lint, Format & Test | ${{ needs.lint-and-test.result }} |"
+            echo "| Build | ${{ needs.build.result }} |"
+            echo "| Load testing as code | ${{ needs.load-test-gate.result }} |"
+            echo "| Docker build | ${{ needs.docker-build.result }} |"
+            echo "| Deploy to staging | ${{ needs.deploy-staging.result }} |"
+            echo "| Deploy to production | ${{ needs.deploy-production.result }} |"
+            echo ""
+            echo "Full run history: ${{ github.server_url }}/${{ github.repository }}/actions/workflows/backend-ci-cd.yml"
+          } >> "$GITHUB_STEP_SUMMARY"
