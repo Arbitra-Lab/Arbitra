@@ -16,6 +16,7 @@ import { Role } from './entities/role.entity';
 import { Permission } from './entities/permission.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { DatabaseEncryptionKeyService } from './database-encryption-key.service';
+import { PiiClassificationService } from './pii-classification.service';
 import { SecretsRotationService } from './secrets-rotation.service';
 import { AuditModule } from '../audit/audit.module';
 import { NotificationsModule } from '../notifications/notifications.module';
@@ -43,6 +44,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    PiiClassificationService,
     SecretsRotationService,
     PermissionsGuard,
   ],
@@ -55,6 +57,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    PiiClassificationService,
     SecretsRotationService,
     PermissionsGuard,
   ],

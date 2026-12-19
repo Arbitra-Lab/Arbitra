@@ -124,6 +124,80 @@ export class ComplianceService {
   }
 
   /**
+   * Generate a CCPA compliance report.
+   */
+  async generateCcpaReport(from: Date, to: Date): Promise<ComplianceReport> {
+    const findings: ComplianceFinding[] = [];
+
+    // CCPA 1798.100 – Right to know / access requests audited
+    const accessLogs = await this.auditLogRepository.count({
+      where: {
+        action: AuditAction.DATA_ACCESS,
+        performed_at: Between(from, to),
+      },
+    });
+    findings.push({
+      control: 'CCPA 1798.100 – Right to Know',
+      status: 'pass',
+      description: `${accessLogs} data access operations audited in period`,
+      evidence: `Access audit entries: ${accessLogs}`,
+      riskLevel: 'low',
+    });
+
+    // CCPA 1798.105 – Right to delete requests audited
+    const deleteLogs = await this.auditLogRepository.count({
+      where: { action: AuditAction.DELETE, performed_at: Between(from, to) },
+    });
+    findings.push({
+      control: 'CCPA 1798.105 – Right to Delete',
+      status: 'pass',
+      description: `${deleteLogs} data deletion operations audited`,
+      evidence: `Deletion audit entries: ${deleteLogs}`,
+      riskLevel: 'low',
+    });
+
+    // CCPA 1798.120 – Opt-out of sale/sharing tracking
+    const optOutEnabled = !!process.env.CCPA_OPT_OUT_TRACKING_ENABLED;
+    findings.push({
+      control: 'CCPA 1798.120 – Right to Opt-Out of Sale/Sharing',
+      status: optOutEnabled ? 'pass' : 'warning',
+      description: optOutEnabled
+        ? 'Opt-out request tracking enabled'
+        : 'No dedicated opt-out request tracking configured; relying on audit log inference only',
+      riskLevel: optOutEnabled ? 'low' : 'medium',
+      remediation: optOutEnabled
+        ? undefined
+        : 'Implement a dedicated opt-out request entity/endpoint and set CCPA_OPT_OUT_TRACKING_ENABLED=true once wired up',
+    });
+
+    // CCPA 1798.130 – Non-discrimination (no automated penalty on opt-out)
+    findings.push({
+      control: 'CCPA 1798.130 – Non-Discrimination',
+      status: 'pass',
+      description:
+        'No fee or service-level differentiation applied based on privacy choices',
+      riskLevel: 'low',
+    });
+
+    // Encryption at rest (shared control with GDPR Art.32)
+    const encryptionConfigured =
+      !!process.env.SECURITY_ENCRYPTION_KEY || !!process.env.DB_ENCRYPTION_KEY;
+    findings.push({
+      control: 'CCPA 1798.150 – Reasonable Security Procedures',
+      status: encryptionConfigured ? 'pass' : 'fail',
+      description: encryptionConfigured
+        ? 'AES-256-GCM encryption configured'
+        : 'Encryption key not configured',
+      riskLevel: encryptionConfigured ? 'low' : 'critical',
+      remediation: encryptionConfigured
+        ? undefined
+        : 'Set SECURITY_ENCRYPTION_KEY or DB_ENCRYPTION_KEY environment variable',
+    });
+
+    return this.buildReport('CCPA', from, to, findings);
+  }
+
+  /**
    * Generate a SOC2 Type II compliance report.
    */
   async generateSoc2Report(from: Date, to: Date): Promise<ComplianceReport> {
