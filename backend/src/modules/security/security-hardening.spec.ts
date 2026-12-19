@@ -520,6 +520,146 @@ describe('SecurityIncidentService', () => {
     expect(report).not.toBeNull();
     expect(report?.totalThreats).toBeGreaterThan(0);
   });
+
+  describe('alerting', () => {
+    const originalFetch = global.fetch;
+    let fetchMock: jest.Mock;
+
+    beforeEach(() => {
+      fetchMock = jest.fn().mockResolvedValue({ ok: true });
+      global.fetch = fetchMock as any;
+    });
+
+    afterEach(() => {
+      global.fetch = originalFetch;
+      delete process.env.SECURITY_SLACK_WEBHOOK_URL;
+      delete process.env.SECURITY_PAGERDUTY_ROUTING_KEY;
+    });
+
+    it('does not call fetch when no alerting channel is configured', async () => {
+      const threat = {
+        id: 'threat-30',
+        threatType: ThreatType.ACCOUNT_TAKEOVER,
+        threatLevel: ThreatLevel.CRITICAL,
+        ipAddress: '11.11.11.11',
+        userId: 'user-5',
+        description: 'Account takeover',
+        createdAt: new Date(),
+      } as ThreatEvent;
+
+      await service.triageThreat(threat);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('posts to Slack and PagerDuty for a new P1 incident when configured', async () => {
+      process.env.SECURITY_SLACK_WEBHOOK_URL = 'https://hooks.slack.test/x';
+      process.env.SECURITY_PAGERDUTY_ROUTING_KEY = 'routing-key-123';
+
+      const threat = {
+        id: 'threat-31',
+        threatType: ThreatType.ACCOUNT_TAKEOVER,
+        threatLevel: ThreatLevel.CRITICAL,
+        ipAddress: '12.12.12.12',
+        userId: 'user-6',
+        description: 'Account takeover',
+        createdAt: new Date(),
+      } as ThreatEvent;
+
+      await service.triageThreat(threat);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://hooks.slack.test/x',
+        expect.objectContaining({ method: 'POST' }),
+      );
+      expect(fetchMock).toHaveBeenCalledWith(
+        'https://events.pagerduty.com/v2/enqueue',
+        expect.objectContaining({ method: 'POST' }),
+      );
+    });
+
+    it('does not re-alert when an existing incident is updated', async () => {
+      process.env.SECURITY_SLACK_WEBHOOK_URL = 'https://hooks.slack.test/x';
+      const now = new Date();
+      const threat1 = {
+        id: 'threat-32',
+        threatType: ThreatType.ACCOUNT_TAKEOVER,
+        threatLevel: ThreatLevel.CRITICAL,
+        ipAddress: '13.13.13.13',
+        userId: 'user-7',
+        description: 'Account takeover',
+        createdAt: now,
+      } as ThreatEvent;
+      const threat2 = { ...threat1, id: 'threat-33', userId: 'user-8' };
+
+      await service.triageThreat(threat1);
+      await service.triageThreat(threat2);
+      expect(fetchMock).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('post-mortems', () => {
+    it('records a post-mortem and leaves it incomplete with pending action items', async () => {
+      const threat = {
+        id: 'threat-40',
+        threatType: ThreatType.DATA_EXFILTRATION,
+        threatLevel: ThreatLevel.CRITICAL,
+        ipAddress: '14.14.14.14',
+        userId: 'user-9',
+        description: 'Data exfiltration',
+        createdAt: new Date(),
+      } as ThreatEvent;
+      const incident = await service.triageThreat(threat);
+
+      const postMortem = service.recordPostMortem(incident.id, {
+        summary: 'Large export triggered exfiltration alert',
+        rootCause: 'Missing export rate limit',
+        impact: '1 user account throttled, no data loss confirmed',
+        actionItems: [
+          {
+            description: 'Add export rate limit',
+            owner: 'team-a',
+            done: false,
+          },
+        ],
+      });
+
+      expect(postMortem.completedAt).toBeUndefined();
+      expect(service.getPostMortem(incident.id)).toEqual(postMortem);
+    });
+
+    it('marks a post-mortem complete once every action item is done', async () => {
+      const threat = {
+        id: 'threat-41',
+        threatType: ThreatType.DATA_EXFILTRATION,
+        threatLevel: ThreatLevel.CRITICAL,
+        ipAddress: '15.15.15.15',
+        userId: 'user-10',
+        description: 'Data exfiltration',
+        createdAt: new Date(),
+      } as ThreatEvent;
+      const incident = await service.triageThreat(threat);
+
+      service.recordPostMortem(incident.id, {
+        summary: 'summary',
+        rootCause: 'root cause',
+        impact: 'impact',
+        actionItems: [
+          { description: 'fix a', owner: 'team-a', done: false },
+          { description: 'fix b', owner: 'team-b', done: false },
+        ],
+      });
+
+      service.completePostMortemActionItem(incident.id, 0);
+      expect(service.getPostMortem(incident.id)?.completedAt).toBeUndefined();
+
+      const completed = service.completePostMortemActionItem(incident.id, 1);
+      expect(completed?.completedAt).toBeDefined();
+    });
+
+    it('returns null when completing an action item on a missing post-mortem or index', () => {
+      expect(service.completePostMortemActionItem('nonexistent', 0)).toBeNull();
+    });
+  });
 });
 
 // ──────────────────────────────────────────────────────────────────────────────
@@ -566,6 +706,30 @@ describe('ComplianceService', () => {
     expect(report.score).toBeGreaterThan(50);
     expect(report.findings.length).toBeGreaterThan(0);
     expect(['compliant', 'partial', 'non_compliant']).toContain(report.status);
+  });
+
+  it('should generate a CCPA report', async () => {
+    const to = new Date();
+    const from = new Date(to.getTime() - 30 * 24 * 3600 * 1000);
+    const report = await service.generateCcpaReport(from, to);
+
+    expect(report.framework).toBe('CCPA');
+    expect(report.findings.length).toBeGreaterThan(0);
+    expect(report.findings.some((f) => f.control.includes('Opt-Out'))).toBe(
+      true,
+    );
+  });
+
+  it('should warn on CCPA opt-out tracking when not configured', async () => {
+    delete process.env.CCPA_OPT_OUT_TRACKING_ENABLED;
+    const to = new Date();
+    const from = new Date(to.getTime() - 30 * 24 * 3600 * 1000);
+    const report = await service.generateCcpaReport(from, to);
+
+    const optOutFinding = report.findings.find((f) =>
+      f.control.includes('Opt-Out'),
+    );
+    expect(optOutFinding?.status).toBe('warning');
   });
 
   it('should generate a SOC2 report', async () => {

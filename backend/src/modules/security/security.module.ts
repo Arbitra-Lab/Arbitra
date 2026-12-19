@@ -16,6 +16,7 @@ import { Role } from './entities/role.entity';
 import { Permission } from './entities/permission.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { DatabaseEncryptionKeyService } from './database-encryption-key.service';
+import { PiiClassificationService } from './pii-classification.service';
 import { AuditModule } from '../audit/audit.module';
 
 @Module({
@@ -40,6 +41,7 @@ import { AuditModule } from '../audit/audit.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    PiiClassificationService,
     PermissionsGuard,
   ],
   exports: [
@@ -51,6 +53,7 @@ import { AuditModule } from '../audit/audit.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    PiiClassificationService,
     PermissionsGuard,
   ],
 })
