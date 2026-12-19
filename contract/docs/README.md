@@ -64,6 +64,7 @@ Per-contract reference, one doc per workspace member in `contracts/`:
 
 | Doc | Description |
 | --- | --- |
+| [CONFIGURATION-PARAMETERS.md](./reference/CONFIGURATION-PARAMETERS.md) | Configurable settings, defaults, and fixed values per contract |
 | [ERROR-REFERENCE.md](./reference/ERROR-REFERENCE.md) | All contract error variants |
 | [EVENT-REFERENCE.md](./reference/EVENT-REFERENCE.md) | All emitted events and their payloads |
 | [STORAGE-KEYS.md](./reference/STORAGE-KEYS.md) | Storage key naming conventions per contract |
