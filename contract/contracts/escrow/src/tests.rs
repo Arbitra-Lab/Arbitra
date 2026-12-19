@@ -3195,3 +3195,97 @@ fn test_release_history_tracking() {
     assert_eq!(escrow.amount, 300i128);
     assert_eq!(escrow.total_released, 700i128);
 }
+
+#[test]
+fn test_released_escrow_is_terminal_and_cannot_move_other_funds() {
+    let env = Env::default();
+    env.mock_all_auths();
+
+    let (client, depositor, beneficiary, arbiter, _, _, token_address) = setup_test(&env);
+    let released_amount = 1000i128;
+    let held_amount = 2000i128;
+
+    let create = |amount: i128| {
+        client.create(
+            &depositor,
+            &beneficiary,
+            &arbiter,
+            &None,
+            &None,
+            &amount,
+            &token_address,
+            &Some(1u64),
+        )
+    };
+    let released_id = create(released_amount);
+    let held_id = create(held_amount);
+
+    let token_admin = TokenAdminClient::new(&env, &token_address);
+    token_admin.mint(&depositor, &(released_amount + held_amount));
+    client.fund_escrow(&released_id, &depositor);
+    client.fund_escrow(&held_id, &depositor);
+
+    client.approve_release(&released_id, &depositor, &beneficiary);
+    client.approve_release(&released_id, &arbiter, &beneficiary);
+    let released = client.get_escrow(&released_id);
+    assert_eq!(released.status, EscrowStatus::Released);
+
+    // Move past every deadline so only the status check can reject the calls.
+    env.ledger().with_mut(|li| li.timestamp += 365 * 86_400);
+
+    let reason = soroban_sdk::String::from_str(&env, "After release");
+    let rejected = Err(Ok(crate::errors::EscrowError::InvalidState));
+
+    assert_eq!(client.try_fund_escrow(&released_id, &depositor), rejected);
+    assert_eq!(
+        client.try_approve_release(&released_id, &depositor, &beneficiary),
+        rejected
+    );
+    assert_eq!(
+        client.try_approve_partial_release(&released_id, &depositor, &beneficiary),
+        rejected
+    );
+    assert_eq!(
+        client.try_release_escrow_partial(&released_id, &1i128, &beneficiary, &reason),
+        rejected
+    );
+    assert_eq!(
+        client.try_release_partial(&released_id, &depositor, &1i128),
+        rejected
+    );
+    assert_eq!(
+        client.try_release_with_deduction(&released_id, &1i128, &reason),
+        rejected
+    );
+    assert_eq!(client.try_release_rent(&released_id, &arbiter), rejected);
+    assert_eq!(
+        client.try_claim_after_timeout(&released_id, &beneficiary),
+        rejected
+    );
+    assert_eq!(
+        client.try_withdraw_safety_deposit(&released_id, &depositor),
+        rejected
+    );
+    assert_eq!(client.try_release_escrow_on_timeout(&released_id), rejected);
+    assert_eq!(
+        client.try_initiate_dispute(&released_id, &depositor, &reason),
+        rejected
+    );
+    assert_eq!(
+        client.try_resolve_dispute(&released_id, &arbiter, &beneficiary),
+        rejected
+    );
+    assert_eq!(
+        client.try_resolve_dispute_on_timeout(&released_id),
+        rejected
+    );
+
+    // The released escrow is unchanged and the other escrow's funds are intact.
+    assert_eq!(client.get_escrow(&released_id), released);
+    assert_eq!(client.get_escrow(&held_id).status, EscrowStatus::Funded);
+
+    let token_client = TokenClient::new(&env, &token_address);
+    assert_eq!(token_client.balance(&client.address), held_amount);
+    assert_eq!(token_client.balance(&beneficiary), released_amount);
+    assert_eq!(token_client.balance(&depositor), 0);
+}
