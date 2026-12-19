@@ -86,6 +86,32 @@ describe('CacheService', () => {
     });
   });
 
+  describe('getOrSet failure handling', () => {
+    it('does not cache a failed load and allows the next call to retry', async () => {
+      mockCacheManager.get.mockResolvedValue(undefined);
+      const factory = jest
+        .fn()
+        .mockRejectedValueOnce(new Error('database unavailable'))
+        .mockResolvedValueOnce('fresh');
+
+      const first = service.getOrSet('key', factory, 1000);
+      const concurrent = service.getOrSet('key', factory, 1000);
+
+      await Promise.all([
+        expect(first).rejects.toThrow('database unavailable'),
+        expect(concurrent).rejects.toThrow('database unavailable'),
+      ]);
+      expect(factory).toHaveBeenCalledTimes(1);
+      expect(mockCacheManager.set).not.toHaveBeenCalled();
+
+      await expect(service.getOrSet('key', factory, 1000)).resolves.toBe(
+        'fresh',
+      );
+      expect(factory).toHaveBeenCalledTimes(2);
+      expect(mockCacheManager.set).toHaveBeenCalledWith('key', 'fresh', 1000);
+    });
+  });
+
   describe('invalidate', () => {
     it('deletes keys returned by store.keys for glob patterns', async () => {
       await service.invalidate(`${CACHE_PREFIX_PROPERTIES_LIST}:*`);

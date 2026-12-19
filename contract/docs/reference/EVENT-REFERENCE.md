@@ -70,6 +70,7 @@ It covers event names/topics, parameters, meanings, usage patterns, examples, an
 | `EscrowUnfrozen` | `["escrow_unfrozen"]`, `escrow_id` | Escrow returned to active state. |
 | `RentReleased` | `["rent_released"]`, `escrow_id` | Rent released with beneficiary/governance/agent split. |
 | `SafetyDepositWithdrawn` | `["safety_deposit_withdrawn"]`, `escrow_id` | Security deposit withdrawal recorded. |
+| `AutoReleased` | `["auto_released"]`, `escrow_id` | Beneficiary claimed the funds after the auto-release deadline. |
 
 ### `dispute_resolution`
 
@@ -262,6 +263,41 @@ Use this as a tuple-topic event with data payload ordering:
   - `escrow_id` for escrow lifecycle joins
   - `proposal_id` for governance joins
 - Apply time-window filters on emitted timestamps for incremental sync jobs.
+
+## Querying Events over RPC
+
+Stellar RPC's [`getEvents`](https://developers.stellar.org/docs/data/apis/rpc/api-reference/methods/getEvents) filters by contract ID and by topic. Topics are matched **by position**, and each value must be a base64-encoded XDR `ScVal`, not plain text. `*` matches exactly one topic, and a final `**` matches any remaining topics.
+
+For the events defined with `topics = [...]`, the first topic is the event name and the `#[topic]` fields follow in declaration order.
+
+```typescript
+import { Address, nativeToScVal, rpc } from '@stellar/stellar-sdk';
+
+const server = new rpc.Server(rpcUrl);
+const name = (value: string) =>
+  nativeToScVal(value, { type: 'symbol' }).toXDR('base64');
+const user = new Address(userAddress).toScVal().toXDR('base64');
+
+const { events } = await server.getEvents({
+  startLedger,
+  filters: [
+    {
+      type: 'contract',
+      contractIds: [agreementContractId],
+      // agreement_created topics: name, user, admin
+      topics: [[name('agreement_created'), user, '*']],
+    },
+  ],
+});
+```
+
+| Query by | Support |
+| --- | --- |
+| Action type | Filter on the event name in the first topic. |
+| User | Only for events that carry the address as a topic. `escrow` events such as `auto_released` are indexed by `escrow_id`, so join them to the escrow's parties off-chain. |
+| Date range | Not supported by RPC, which accepts ledger numbers. Filter the results on `ledgerClosedAt`, or store it in your indexer and query there. |
+
+**Retention:** RPC servers keep only a limited history, about 7 days by default. Events remain part of the ledger history, but for audit queries an indexer must ingest them continuously and store them. Check `oldestLedger` in the response to detect gaps.
 
 ## Integration
 
