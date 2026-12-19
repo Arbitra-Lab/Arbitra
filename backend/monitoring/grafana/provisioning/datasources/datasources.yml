@@ -3,6 +3,7 @@ apiVersion: 1
 datasources:
   - name: Prometheus
     type: prometheus
+    uid: prometheus
     access: proxy
     url: http://prometheus:9090
     isDefault: true
@@ -10,12 +11,42 @@ datasources:
 
   - name: Loki
     type: loki
+    uid: loki
     access: proxy
     url: http://loki:3100
     editable: true
+    jsonData:
+      # Lets a log line's "traceId" field (logger.service.ts's LogContext)
+      # become a clickable link straight into the matching Jaeger trace,
+      # so a log panel and the trace panel below it correlate on click.
+      derivedFields:
+        - datasourceUid: jaeger
+          matcherRegex: '"traceId":"(\w+)"'
+          name: TraceID
+          url: '${__value.raw}'
+          urlDisplayLabel: 'View trace'
 
   - name: Jaeger
     type: jaeger
+    uid: jaeger
     access: proxy
     url: http://jaeger:16686
     editable: true
+    jsonData:
+      # The reverse direction: from a trace span, jump to the logs and the
+      # metrics for the same time window and service, so the three
+      # signals (logs/metrics/traces) can be followed in either direction.
+      tracesToLogsV2:
+        datasourceUid: loki
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        filterByTraceID: true
+        customQuery: true
+        query: '{job="arbitra-backend"} |= "${__trace.traceId}"'
+      tracesToMetrics:
+        datasourceUid: prometheus
+        spanStartTimeShift: '-5m'
+        spanEndTimeShift: '5m'
+        queries:
+          - name: 'Request rate for this service'
+            query: 'sum(rate(http_requests_total{service="${__span.tags.service}"}[5m]))'
