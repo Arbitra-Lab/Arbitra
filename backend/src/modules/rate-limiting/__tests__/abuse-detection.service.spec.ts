@@ -241,4 +241,92 @@ describe('AbuseDetectionService', () => {
       expect(score).toBeLessThanOrEqual(100);
     });
   });
+
+  describe('detectFingerprintAnomaly', () => {
+    it('does not flag a brand new fingerprint on its first request', async () => {
+      mockCacheManager.get.mockResolvedValue(null);
+
+      const result = await service.detectFingerprintAnomaly(
+        'user:123',
+        'fingerprint-hash-a',
+      );
+
+      expect(result.isNewFingerprint).toBe(true);
+      expect(result.isAnomalous).toBe(false);
+      expect(result.requireCaptcha).toBe(false);
+    });
+
+    it('flags a burst of requests from the same fingerprint within the rapid-fire window', async () => {
+      const now = Date.now();
+      mockCacheManager.get.mockResolvedValue({
+        requestCount: 1,
+        failedAuthAttempts: 0,
+        violations: [],
+        firstSeen: now,
+        lastSeen: now,
+        ipAddresses: [],
+        fingerprints: ['fingerprint-hash-a'],
+        fingerprintFirstSeen: { 'fingerprint-hash-a': now },
+        // One below the rapid-fire threshold; this call pushes it to the threshold.
+        fingerprintRequestCounts: { 'fingerprint-hash-a': 49 },
+      });
+
+      const result = await service.detectFingerprintAnomaly(
+        'user:123',
+        'fingerprint-hash-a',
+      );
+
+      expect(result.isAnomalous).toBe(true);
+      expect(result.requireCaptcha).toBe(true);
+    });
+
+    it('does not flag steady usage of a long-lived fingerprint outside the burst window', async () => {
+      const longAgo = Date.now() - 60 * 60 * 1000;
+      mockCacheManager.get.mockResolvedValue({
+        requestCount: 500,
+        failedAuthAttempts: 0,
+        violations: [],
+        firstSeen: longAgo,
+        lastSeen: Date.now(),
+        ipAddresses: [],
+        fingerprints: ['fingerprint-hash-a'],
+        fingerprintFirstSeen: { 'fingerprint-hash-a': longAgo },
+        fingerprintRequestCounts: { 'fingerprint-hash-a': 500 },
+      });
+
+      const result = await service.detectFingerprintAnomaly(
+        'user:123',
+        'fingerprint-hash-a',
+      );
+
+      expect(result.isAnomalous).toBe(false);
+      expect(result.requireCaptcha).toBe(false);
+    });
+
+    it('tracks fingerprints independently per identifier record', async () => {
+      mockCacheManager.get.mockResolvedValue({
+        requestCount: 1,
+        failedAuthAttempts: 0,
+        violations: [],
+        firstSeen: Date.now(),
+        lastSeen: Date.now(),
+        ipAddresses: [],
+        fingerprints: ['fingerprint-hash-a'],
+        fingerprintFirstSeen: { 'fingerprint-hash-a': Date.now() },
+        fingerprintRequestCounts: { 'fingerprint-hash-a': 1 },
+      });
+
+      const result = await service.detectFingerprintAnomaly(
+        'user:123',
+        'fingerprint-hash-b',
+      );
+
+      expect(result.isNewFingerprint).toBe(true);
+      expect(mockCacheManager.set).toHaveBeenCalled();
+      const [, savedRecord] = mockCacheManager.set.mock.calls[0];
+      expect(savedRecord.fingerprints).toEqual(
+        expect.arrayContaining(['fingerprint-hash-a', 'fingerprint-hash-b']),
+      );
+    });
+  });
 });

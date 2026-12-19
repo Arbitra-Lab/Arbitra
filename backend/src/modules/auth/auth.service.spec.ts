@@ -6,6 +6,7 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { Test, TestingModule } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { User, UserRole } from '../users/entities/user.entity';
 
 import {
@@ -151,6 +152,10 @@ describe('AuthService', () => {
               ) => fn(),
             ),
           },
+        },
+        {
+          provide: EventEmitter2,
+          useValue: { emit: jest.fn() },
         },
       ],
     }).compile();
@@ -452,6 +457,83 @@ describe('AuthService', () => {
       await expect(service.validateUserById('non-existent-id')).rejects.toThrow(
         AuthenticationError,
       );
+    });
+  });
+
+  describe('findOrCreateOAuthUser', () => {
+    it('returns the existing user when the OAuth email is already registered', async () => {
+      mockUserRepository.findOne.mockResolvedValue(mockUser);
+
+      const result = await service.findOrCreateOAuthUser({
+        email: 'Test@Example.com',
+      });
+
+      expect(result).toBe(mockUser);
+      expect(mockUserRepository.create).not.toHaveBeenCalled();
+    });
+
+    it('creates a new, already-verified user when no account exists for the OAuth email', async () => {
+      mockUserRepository.findOne.mockResolvedValue(null);
+      mockUserRepository.create.mockImplementation((data) => data);
+      mockUserRepository.save.mockImplementation((data) =>
+        Promise.resolve({ id: 'new-user-id', role: UserRole.USER, ...data }),
+      );
+
+      const result = await service.findOrCreateOAuthUser({
+        email: 'new.oauth.user@example.com',
+        firstName: 'New',
+        lastName: 'User',
+        avatarUrl: 'https://example.com/a.png',
+      });
+
+      expect(mockUserRepository.create).toHaveBeenCalledWith(
+        expect.objectContaining({
+          email: 'new.oauth.user@example.com',
+          firstName: 'New',
+          lastName: 'User',
+          avatarUrl: 'https://example.com/a.png',
+          emailVerified: true,
+          isActive: true,
+        }),
+      );
+      expect(result.id).toBe('new-user-id');
+    });
+
+    it('gives each newly created OAuth user a distinct, non-empty password hash', async () => {
+      mockUserRepository.findOne.mockResolvedValue(null);
+      mockUserRepository.create.mockImplementation((data) => data);
+      mockUserRepository.save.mockImplementation((data) =>
+        Promise.resolve({ id: 'new-user-id', role: UserRole.USER, ...data }),
+      );
+      jest
+        .spyOn(bcrypt, 'hash')
+        .mockImplementation(async (data) => `hashed:${data}`);
+
+      await service.findOrCreateOAuthUser({ email: 'another@example.com' });
+      const firstPassword = mockUserRepository.create.mock.calls[0][0]
+        .password as string;
+
+      mockUserRepository.create.mockClear();
+      await service.findOrCreateOAuthUser({ email: 'yet-another@example.com' });
+      const secondPassword = mockUserRepository.create.mock.calls[0][0]
+        .password as string;
+
+      expect(firstPassword.startsWith('hashed:')).toBe(true);
+      expect(secondPassword.startsWith('hashed:')).toBe(true);
+      // Each call hashes a freshly generated random secret, so the two
+      // resulting unusable "passwords" must never collide.
+      expect(firstPassword).not.toBe(secondPassword);
+    });
+  });
+
+  describe('loginWithOAuthUser', () => {
+    it('issues tokens directly when MFA is not required', async () => {
+      mockJwtService.sign.mockReturnValue('signed-token');
+
+      const result = await service.loginWithOAuthUser(mockUser as User);
+
+      expect('mfaRequired' in result && result.mfaRequired).toBe(false);
+      expect(mockUserRepository.update).toHaveBeenCalled();
     });
   });
 });
