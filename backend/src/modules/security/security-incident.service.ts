@@ -37,6 +37,16 @@ export interface IncidentTimelineEntry {
   details?: string;
 }
 
+export interface PostMortem {
+  incidentId: string;
+  summary: string;
+  rootCause: string;
+  impact: string;
+  actionItems: { description: string; owner: string; done: boolean }[];
+  createdAt: Date;
+  completedAt?: Date;
+}
+
 /**
  * Security Incident Response Service
  *
@@ -52,6 +62,8 @@ export class SecurityIncidentService {
 
   // In-memory incident store (production: use a dedicated table)
   private readonly incidents = new Map<string, SecurityIncident>();
+  // In-memory post-mortem store (production: use a dedicated table)
+  private readonly postMortems = new Map<string, PostMortem>();
 
   constructor(
     @InjectRepository(ThreatEvent)
@@ -85,6 +97,7 @@ export class SecurityIncidentService {
       this.logger.warn(
         `[INCIDENT] ${severity} incident created: ${incident.title}`,
       );
+      await this.sendAlert(incident);
     }
 
     incident.threatEvents.push(threat);
@@ -209,7 +222,124 @@ export class SecurityIncidentService {
     };
   }
 
+  /**
+   * Open or update the post-mortem for an incident.
+   */
+  recordPostMortem(
+    incidentId: string,
+    details: Omit<PostMortem, 'incidentId' | 'createdAt' | 'completedAt'>,
+  ): PostMortem {
+    const existing = this.postMortems.get(incidentId);
+    const postMortem: PostMortem = {
+      incidentId,
+      createdAt: existing?.createdAt ?? new Date(),
+      completedAt: existing?.completedAt,
+      ...details,
+    };
+    this.postMortems.set(incidentId, postMortem);
+    this.logger.log(`[POST-MORTEM] Recorded for incident ${incidentId}`);
+    return postMortem;
+  }
+
+  /**
+   * Mark an action item done on a post-mortem; marks the post-mortem
+   * completed once every action item is done.
+   */
+  completePostMortemActionItem(
+    incidentId: string,
+    actionIndex: number,
+  ): PostMortem | null {
+    const postMortem = this.postMortems.get(incidentId);
+    if (!postMortem || !postMortem.actionItems[actionIndex]) return null;
+
+    postMortem.actionItems[actionIndex].done = true;
+    if (postMortem.actionItems.every((item) => item.done)) {
+      postMortem.completedAt = new Date();
+    }
+    return postMortem;
+  }
+
+  getPostMortem(incidentId: string): PostMortem | null {
+    return this.postMortems.get(incidentId) ?? null;
+  }
+
   // ─── Private ──────────────────────────────────────────────────────────────
+
+  /**
+   * Dispatch a P1/P2 incident alert to Slack and/or PagerDuty, if configured.
+   * Safe no-op when webhook/API credentials aren't set (e.g. in dev/test) -
+   * logs instead of throwing so a missing integration never blocks triage.
+   */
+  private async sendAlert(incident: SecurityIncident): Promise<void> {
+    if (
+      incident.severity !== IncidentSeverity.P1 &&
+      incident.severity !== IncidentSeverity.P2
+    ) {
+      return;
+    }
+
+    const slackWebhookUrl = process.env.SECURITY_SLACK_WEBHOOK_URL;
+    const pagerDutyRoutingKey = process.env.SECURITY_PAGERDUTY_ROUTING_KEY;
+
+    if (!slackWebhookUrl && !pagerDutyRoutingKey) {
+      this.logger.warn(
+        `[ALERT] No alerting channel configured (set SECURITY_SLACK_WEBHOOK_URL or ` +
+          `SECURITY_PAGERDUTY_ROUTING_KEY) - skipping external alert for ${incident.id}`,
+      );
+      return;
+    }
+
+    const tasks: Promise<void>[] = [];
+    if (slackWebhookUrl) {
+      tasks.push(this.sendSlackAlert(slackWebhookUrl, incident));
+    }
+    if (pagerDutyRoutingKey) {
+      tasks.push(this.sendPagerDutyAlert(pagerDutyRoutingKey, incident));
+    }
+
+    const results = await Promise.allSettled(tasks);
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        this.logger.error(
+          `[ALERT] Failed to dispatch alert for incident ${incident.id}: ${result.reason}`,
+        );
+      }
+    }
+  }
+
+  private async sendSlackAlert(
+    webhookUrl: string,
+    incident: SecurityIncident,
+  ): Promise<void> {
+    await fetch(webhookUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: `:rotating_light: *${incident.severity} Security Incident*: ${incident.title}\nAffected users: ${incident.affectedUsers.length}`,
+      }),
+    });
+  }
+
+  private async sendPagerDutyAlert(
+    routingKey: string,
+    incident: SecurityIncident,
+  ): Promise<void> {
+    await fetch('https://events.pagerduty.com/v2/enqueue', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        routing_key: routingKey,
+        event_action: 'trigger',
+        dedup_key: incident.id,
+        payload: {
+          summary: incident.title,
+          source: 'arbitra-security',
+          severity:
+            incident.severity === IncidentSeverity.P1 ? 'critical' : 'error',
+        },
+      }),
+    });
+  }
 
   private async executePlaybook(
     incident: SecurityIncident,
