@@ -71,6 +71,7 @@ The API will be available at `http://localhost:5000/api` and Swagger UI at `http
 | [Authentication Guide](./api/AUTHENTICATION.md)                 | JWT flow, SEP-0010, refresh tokens                        |
 | [Error Codes](./api/ERROR-CODES.md)                             | All error codes, HTTP status mapping, examples            |
 | [Rate Limiting](./api/RATE-LIMITING.md)                         | Limits, quotas, headers, retry guidance                   |
+| [GraphQL Query Batching](./api/GRAPHQL-BATCHING.md)             | Not yet available; requirements and safeguards          |
 | [Pagination](./api/PAGINATION.md)                               | Cursor and offset pagination standards                    |
 | [API Versioning](./api/API-VERSIONING.md)                       | URI versioning strategy and deprecation policy            |
 | [API Changelog](./api/API-CHANGELOG.md)                         | History of breaking and non-breaking changes              |

@@ -76,4 +76,65 @@ describe('DatabasePerformanceService', () => {
     expect(report.analyzedQueries).toBe(1);
     expect(service.getLastOptimizationReport()).toBeTruthy();
   });
+
+  describe('applyValidatedRecommendations', () => {
+    const originalAutoCreate = process.env.DB_INDEX_AUTO_CREATE;
+    const recommendation = (name: string) => ({
+      table: 'payments',
+      columns: ['user_id'],
+      reason: 'slow query',
+      sql: `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${name} ON payments ("user_id")`,
+      estimatedImpact: 'high' as const,
+    });
+    const valid = recommendation('idx_valid');
+    const invalid = recommendation('idx_invalid');
+    const validations = [
+      { sql: valid.sql, valid: true },
+      { sql: invalid.sql, valid: false },
+    ];
+
+    afterEach(() => {
+      if (originalAutoCreate === undefined) {
+        delete process.env.DB_INDEX_AUTO_CREATE;
+      } else {
+        process.env.DB_INDEX_AUTO_CREATE = originalAutoCreate;
+      }
+    });
+
+    it.each([undefined, 'false', 'TRUE', '1'])(
+      'creates no index when DB_INDEX_AUTO_CREATE is %s',
+      async (value) => {
+        if (value === undefined) {
+          delete process.env.DB_INDEX_AUTO_CREATE;
+        } else {
+          process.env.DB_INDEX_AUTO_CREATE = value;
+        }
+
+        const applied = await service.applyValidatedRecommendations(
+          [valid, invalid],
+          validations,
+        );
+
+        expect(mockDataSource.query).not.toHaveBeenCalled();
+        expect(applied).toEqual([
+          expect.objectContaining({ indexName: 'idx_valid', dryRun: true }),
+        ]);
+      },
+    );
+
+    it('creates only validated indexes when auto-create is enabled', async () => {
+      process.env.DB_INDEX_AUTO_CREATE = 'true';
+
+      const applied = await service.applyValidatedRecommendations(
+        [valid, invalid],
+        validations,
+      );
+
+      expect(mockDataSource.query).toHaveBeenCalledTimes(1);
+      expect(mockDataSource.query).toHaveBeenCalledWith(valid.sql);
+      expect(applied).toEqual([
+        expect.objectContaining({ indexName: 'idx_valid', dryRun: false }),
+      ]);
+    });
+  });
 });

@@ -342,24 +342,16 @@ async updateProperty(id: string, dto: UpdatePropertyDto): Promise<Property> {
 
 ### 5.1 TypeORM Pool Configuration
 
-```typescript
-// backend/src/database/data-source.ts
-TypeOrmModule.forRoot({
-  type: 'postgres',
-  host: process.env.DB_HOST,
-  port: +process.env.DB_PORT,
-  username: process.env.DB_USERNAME,
-  password: process.env.DB_PASSWORD,
-  database: process.env.DB_NAME,
-  extra: {
-    // Pool settings
-    max: 20,          // Maximum connections in the pool
-    min: 2,           // Minimum idle connections
-    acquire: 30000,   // Max ms to wait for a connection
-    idle: 10000,      // ms before idle connection is released
-  },
-})
-```
+The API configures the pool in `backend/src/app.module.ts`, and `backend/src/database/data-source.ts` uses the same variables. The `extra` values are passed to the `node-postgres` pool:
+
+| Variable | Pool option | Default | Description |
+| --- | --- | --- | --- |
+| `DB_POOL_MAX` | `max` | `20` | Maximum connections per application instance |
+| `DB_POOL_MIN` | `min` | `5` | Minimum pool size |
+| `DB_POOL_IDLE_TIMEOUT` | `idleTimeoutMillis` | `30000` | Milliseconds before an idle connection is closed |
+| `DB_POOL_CONNECTION_TIMEOUT` | `connectionTimeoutMillis` | `2000` | Milliseconds to wait for a connection before failing |
+
+The values are read at startup, so a change requires a restart. Each instance has its own pool: keep `DB_POOL_MAX` multiplied by the number of instances below PostgreSQL's `max_connections`.
 
 ### 5.2 Sizing the Connection Pool
 
@@ -399,6 +391,14 @@ FROM pg_stat_activity
 WHERE state = 'active'
   AND query_start < NOW() - INTERVAL '30 seconds';
 ```
+
+**Limits of the built-in metrics:**
+
+- `DatabaseMonitorService` reads `pg_stat_activity`, so its figures cover every client of the database, not only this instance's pool.
+- Its `waitingClients` counts sessions with any `wait_event_type`, which includes idle sessions waiting for the client. It is **not** the pool's queue length.
+- Its usage percentage is active sessions divided by the server's `max_connections`, not by `DB_POOL_MAX`. Its alert thresholds are fixed at 70% and 90%.
+- The Prometheus gauges `database_pool_active`, `database_pool_idle`, `database_pool_max` and `database_pool_waiting` are registered but never updated, so do not base dashboards or alerts on them yet.
+- Pool wait time is not measured.
 
 ---
 
