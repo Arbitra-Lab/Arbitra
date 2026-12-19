@@ -1,0 +1,57 @@
+name: Backend Mutation Testing
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/src/**"
+      - "backend/stryker.config.json"
+      - "backend/jest.stryker.config.js"
+      - ".github/workflows/backend-mutation-testing.yml"
+  schedule:
+    - cron: "0 3 * * 1" # weekly, Monday 03:00 UTC
+  workflow_dispatch: {}
+
+jobs:
+  mutation-test:
+    name: Stryker Mutation Testing
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ./backend
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "pnpm"
+          cache-dependency-path: "./backend/pnpm-lock.yaml"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Run mutation tests
+        run: pnpm run test:mutation
+
+      - name: Summarize mutation report
+        if: always()
+        run: pnpm run test:mutation:report
+
+      - name: Upload mutation report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-report
+          path: |
+            backend/reports/mutation/mutation.html
+            backend/reports/mutation/mutation.json
+            backend/reports/mutation/SUMMARY.md
+          retention-days: 30
