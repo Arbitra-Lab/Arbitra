@@ -256,3 +256,30 @@ Rate-limited endpoints should document `429` response headers:
 - [ ] Abuse escalation path is defined and tested.
 - [ ] Bypass procedures are time-boxed and audited.
 - [ ] Tests cover window behavior, headers, and reset semantics.
+
+---
+
+## Current Behaviour Across Instances
+
+This section describes what the code does today, which differs from parts of the
+strategy above. It is based on reading the source and has not been load tested.
+
+- **Counters are per instance.** `ThrottlerModule.forRoot` in
+  `src/app.module.ts` has no `storage` option, so `@nestjs/throttler` uses its
+  built-in in-memory storage. With N instances a client can get up to N times the
+  limit, and a restart resets the counts.
+- **Every named limit applies to every route.** `default`, `auth` and `strict`
+  are all evaluated unless skipped. `@Throttle({ default: ... })` overrides only
+  `default`. With the values in `.env.example`, the `auth` limit of 5 per minute
+  therefore also applies to ordinary routes.
+- **Keys are per IP and per route handler,** not per user.
+- **Behind Nginx, clients share a key.** `src/main.ts` does not set Express
+  `trust proxy`, so `req.ip` is the proxy's address.
+- **`RateLimitGuard` is not applied.** The per-user, tier-based guard in
+  `src/modules/rate-limiting` is provided and exported but not registered as a
+  global guard or used with `@UseGuards`.
+- **`RateLimitService` is not ready to be shared.** It reads a counter and then
+  writes it, so concurrent requests can be under-counted, and it allows the
+  request if the cache fails. It uses the application cache: confirm that this is
+  really backed by Redis, because `@nestjs/cache-manager` 3 reads `stores`, while
+  `createCacheStore()` returns `store`.
