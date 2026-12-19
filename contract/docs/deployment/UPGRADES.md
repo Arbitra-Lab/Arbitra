@@ -844,6 +844,38 @@ done
 echo "Monitoring completed successfully"
 ```
 
+### 6.3 On-Chain Upgrade Records
+
+There is no single registry covering all contracts. This section lists what each contract records today, and what operators must track themselves.
+
+**`arbitra_agreement`** keeps a version history:
+
+| Information | Source |
+| --- | --- |
+| Current version, WASM hash and date | `get_version()` |
+| All recorded versions, oldest first | `get_version_history()` |
+| Version status (`Active`, `Deprecated`, `Archived`) | `status` on each `ContractVersion` |
+| Proposal, approvals and earliest execution time | `get_upgrade_proposal(proposal_id)` |
+| Pending proposal IDs | `get_active_upgrade_proposals()` |
+| Events | `upgrade_proposed`, `upgrade_approved`, `upgrade_executed`, `version_updated` |
+
+`get_version()` returns a default of `0.1.0` with an empty hash if no version has been recorded. Recording a new version does not change the status of the previous one; call `update_version_status` to mark it `Deprecated` or `Archived`.
+
+**`escrow`, `dispute_resolution`, `agent_registry`, `property_registry`, `rent_obligation` and `user_profile`** store individual proposals, readable with `get_upgrade_proposal(proposal_id)`. They have no version history, proposal listing or upgrade events, so keep every proposal ID off-chain. **`payment`** does not expose upgrade functions in its contract interface.
+
+> **Important:** Executing a proposal only updates these records. No contract currently calls `update_current_contract_wasm`, so an `executed` proposal does not prove that the deployed code changed. Compare the deployed WASM hash with the recorded `wasm_hash`.
+
+**Keep an off-chain record for each deployment**, because the contracts do not store these fields:
+
+| Field | Why it is needed |
+| --- | --- |
+| Network and contract ID | Version records do not include the contract ID |
+| WASM hash and Git commit | Links the deployed code to its source |
+| Deployment date and transaction hash | Evidence of the actual deployment |
+| Proposal ID | Links the deployment to its approval |
+| Migration status | Not tracked on-chain |
+| Previous contract ID and WASM hash | Target for the [rollback procedures](#4-rollback-procedures) |
+
 ---
 
 ## 7. Best Practices
