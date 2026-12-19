@@ -35,4 +35,10 @@ export class CreatePaymentRecordDto {
   @IsString()
   @IsOptional()
   idempotencyKey?: string;
+
+  // CAPTCHA token for this sensitive operation (#642). Required by
+  // CaptchaGuard on PaymentController#recordPayment.
+  @IsString()
+  @IsOptional()
+  captchaToken?: string;
 }
