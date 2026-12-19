@@ -51,7 +51,10 @@ Complete reference of all environment variables used by the Arbitra backend.
 | `DB_NAME`      | string  | `arbitra_db` | R   | R   | R   | R    | Database name                                            |
 | `DATABASE_URL` | string  | —            | -   | -   | R   | -    | Full connection URL with `?sslmode=require` (production) |
 | `DB_SSL`       | boolean | `false`      | -   | -   | R   | -    | Enable SSL connection (production)                       |
-| `DB_POOL_SIZE` | number  | `10`         | O   | O   | O   | O    | TypeORM connection pool size                             |
+| `DB_POOL_MAX`  | number  | `20`         | O   | O   | O   | O    | Maximum pool connections per instance                    |
+| `DB_POOL_MIN`  | number  | `5`          | O   | O   | O   | O    | Minimum pool size                                        |
+| `DB_POOL_IDLE_TIMEOUT` | number | `30000` | O | O | O | O | Idle connection timeout in milliseconds |
+| `DB_POOL_CONNECTION_TIMEOUT` | number | `2000` | O | O | O | O | Wait for a connection, in milliseconds |
 | `DB_LOGGING`   | boolean | `false`      | O   | O   | -   | -    | Enable TypeORM SQL query logging                         |
 
 ---
