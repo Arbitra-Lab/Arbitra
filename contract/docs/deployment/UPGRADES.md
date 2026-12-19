@@ -745,6 +745,48 @@ soroban contract invoke \
 echo "Staging deployment completed"
 ```
 
+### 5.4 Dry Run Before an Upgrade
+
+**What cannot be dry-run today:** the contracts do not call `update_current_contract_wasm` and have no migration function. There is therefore no in-place upgrade to rehearse, and production state cannot be copied into a testnet deployment. A dry run currently means checking the new build as a **separate contract** with representative data.
+
+1. Deploy the new Wasm to testnet under its own alias, then initialize it:
+
+   ```bash
+   stellar contract deploy \
+     --wasm target/wasm32-unknown-unknown/release/escrow.wasm \
+     --source-account alice \
+     --network testnet \
+     --alias escrow-dryrun
+   ```
+
+2. Recreate representative records, including ones in non-final states such as funded and disputed escrows.
+
+3. Simulate each operation before sending it. `--send=no` returns the simulation result without submitting a transaction:
+
+   ```bash
+   stellar contract invoke \
+     --id escrow-dryrun \
+     --source-account alice \
+     --network testnet \
+     --send=no \
+     -- get_timeout_config
+   ```
+
+   `--build-only` is not a substitute: it only builds the transaction and does not simulate it.
+
+4. Record the result so reviewers can check it:
+
+| Field | Value |
+| --- | --- |
+| Git commit and Wasm hash | |
+| Dry-run contract ID | |
+| Operations checked, with pass or fail | |
+| State differences from the current version | |
+| Resource costs, see [Benchmarking](../performance/BENCHMARKING.md) | |
+| Reviewer and date | |
+
+A passing dry run shows that the new build behaves as expected on fresh data. It does **not** show that existing storage entries can be read by the new code. Review every change to stored types and `DataKey` variants separately.
+
 ---
 
 ## 6. Verification
