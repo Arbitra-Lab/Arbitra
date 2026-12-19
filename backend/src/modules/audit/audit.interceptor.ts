@@ -9,7 +9,11 @@ import { Reflector } from '@nestjs/core';
 import { Observable } from 'rxjs';
 import { tap, catchError } from 'rxjs/operators';
 import { AuditService } from './audit.service';
-import { AuditAction, AuditStatus } from './entities/audit-log.entity';
+import {
+  AuditAction,
+  AuditLevel,
+  AuditStatus,
+} from './entities/audit-log.entity';
 import { AUDIT_LOG_KEY } from './decorators/audit-log.decorator';
 
 @Injectable()
@@ -86,13 +90,25 @@ export class AuditInterceptor implements NestInterceptor {
     );
   }
 
+  // Paths whose data is sensitive (PII, payments, KYC) and must always be audited,
+  // even on GET reads, per the mandatory data-access audit trail requirement.
+  private static readonly SENSITIVE_PATHS = [
+    '/users',
+    '/admin',
+    '/audit',
+    '/kyc',
+    '/payments',
+  ];
+
   private shouldLogRequest(method: string, url: string): boolean {
     // Log all non-GET requests and sensitive GET requests
     if (method !== 'GET') return true;
 
-    // Log sensitive GET requests
-    const sensitivePaths = ['/users', '/admin', '/audit'];
-    return sensitivePaths.some((path) => url.includes(path));
+    return this.isSensitivePath(url);
+  }
+
+  private isSensitivePath(url: string): boolean {
+    return AuditInterceptor.SENSITIVE_PATHS.some((path) => url.includes(path));
   }
 
   private async logRequest(
@@ -116,6 +132,7 @@ export class AuditInterceptor implements NestInterceptor {
       userAgent,
       status,
       errorMessage,
+      ...(this.isSensitivePath(url) ? { level: AuditLevel.SECURITY } : {}),
       metadata: {
         method,
         url,
