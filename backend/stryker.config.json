@@ -12,7 +12,7 @@
   ],
   "jest": {
     "projectType": "custom",
-    "configFile": "package.json",
+    "configFile": "jest.stryker.config.js",
     "enableFindRelatedTests": true
   },
   "coverageAnalysis": "perTest",
