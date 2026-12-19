@@ -262,9 +262,6 @@ importers:
       '@stryker-mutator/jest-runner':
         specifier: ^9.6.1
         version: 9.6.1(@stryker-mutator/core@9.6.1(@types/node@22.19.7))
-      '@stryker-mutator/typescript-checker':
-        specifier: ^9.6.1
-        version: 9.6.1(@stryker-mutator/core@9.6.1(@types/node@22.19.7))(typescript@5.9.3)
       '@swc/cli':
         specifier: ^0.6.0
         version: 0.6.0(@swc/core@1.15.8(@swc/helpers@0.5.19))(chokidar@4.0.3)
@@ -3091,13 +3088,6 @@ packages:
     engines: {node: '>=20.0.0'}
     peerDependencies:
       '@stryker-mutator/core': 9.6.1
-
-  '@stryker-mutator/typescript-checker@9.6.1':
-    resolution: {integrity: sha512-dCFJDoFixFe7cbilsukb7a5jpn9JRSPef7/vgx+xfaf4gPf/neDVbci8E/YSvxmcFveuPHdeUxioocA1CKZqrg==}
-    engines: {node: '>=20.0.0'}
-    peerDependencies:
-      '@stryker-mutator/core': 9.6.1
-      typescript: '>=3.6'
 
   '@stryker-mutator/util@9.6.1':
     resolution: {integrity: sha512-Lk/ALVctJjFv1vvwR+CFoKzDCWvsBlq7flDUnmnpuwTrGbm156EdZD1Jjq4o8KdOap0ezUZqQNE9OAI1m2+pUQ==}
@@ -11213,14 +11203,6 @@ snapshots:
       '@stryker-mutator/util': 9.6.1
       semver: 7.7.4
       tslib: 2.8.1
-
-  '@stryker-mutator/typescript-checker@9.6.1(@stryker-mutator/core@9.6.1(@types/node@22.19.7))(typescript@5.9.3)':
-    dependencies:
-      '@stryker-mutator/api': 9.6.1
-      '@stryker-mutator/core': 9.6.1(@types/node@22.19.7)
-      '@stryker-mutator/util': 9.6.1
-      semver: 7.7.4
-      typescript: 5.9.3
 
   '@stryker-mutator/util@9.6.1': {}
 
