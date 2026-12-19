@@ -547,6 +547,86 @@ export class AuthService {
     return sanitized;
   }
 
+  /**
+   * Finds an existing user by the email an OAuth provider (Google, GitHub)
+   * vouches for, or creates one. The provider has already verified this
+   * email as part of its own login/consent flow, so the new account is
+   * created with emailVerified=true and no usable password — only OAuth
+   * login (or a password reset) can authenticate as it afterwards.
+   */
+  async findOrCreateOAuthUser(profile: {
+    email: string;
+    firstName?: string;
+    lastName?: string;
+    avatarUrl?: string;
+  }): Promise<User> {
+    const normalizedEmail = profile.email.toLowerCase();
+    const existing = await this.findUserByEmail(normalizedEmail);
+    if (existing) {
+      return existing;
+    }
+
+    const unusablePassword = await bcrypt.hash(
+      crypto.randomBytes(32).toString('hex'),
+      SALT_ROUNDS,
+    );
+    const userReferralCode = await this.referralService.generateReferralCode();
+
+    const user = this.userRepository.create({
+      email: normalizedEmail,
+      emailHash: this.hashLookupValue(normalizedEmail),
+      password: unusablePassword,
+      firstName: profile.firstName,
+      lastName: profile.lastName,
+      avatarUrl: profile.avatarUrl,
+      emailVerified: true,
+      failedLoginAttempts: 0,
+      isActive: true,
+      referralCode: userReferralCode,
+    });
+
+    const savedUser = await this.userRepository.save(user);
+    this.logger.log(`User created via OAuth: ${savedUser.id}`);
+
+    this.eventEmitter.emit(ANALYTICS_EVENT_CHANNEL, {
+      type: AnalyticsEventType.USER_SIGNUP,
+      occurredAt: Date.now(),
+      userId: savedUser.id,
+      role: savedUser.role,
+    });
+
+    return savedUser;
+  }
+
+  /**
+   * Issues the same access/refresh token pair as a normal login, for a user
+   * who just authenticated via OAuth. Still routes through the existing MFA
+   * check: an account with MFA enabled must satisfy it the same way
+   * regardless of which login path got them here.
+   */
+  async loginWithOAuthUser(
+    user: User,
+  ): Promise<AuthSuccessResponseDto | MfaRequiredResponseDto> {
+    const mfaCheck = await this.mfaService.checkMfaRequired(user.id);
+    if (mfaCheck) {
+      return await this.mfaService.generateMfaToken(user, this);
+    }
+
+    const { accessToken, refreshToken } = this.generateTokens(
+      user.id,
+      user.email,
+      user.role,
+    );
+    await this.updateRefreshToken(user.id, refreshToken);
+
+    return {
+      user: this.sanitizeUser(user),
+      accessToken,
+      refreshToken,
+      mfaRequired: false,
+    };
+  }
+
   private async findUserByEmail(
     email: string,
     withDeleted = false,

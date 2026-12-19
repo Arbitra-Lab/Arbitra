@@ -19,7 +19,9 @@ import {
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
+import { AuthGuard } from '@nestjs/passport';
 import { AuthService } from './auth.service';
+import { OAuthProfile } from './strategies/google-oauth.strategy';
 import { AuthMetricsService } from './services/auth-metrics.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -614,4 +616,57 @@ export class AuthController {
     const isEnabled = await this.mfaService.isMfaEnabled(user.id);
     return { mfaEnabled: isEnabled };
   }
+
+  @Get('oauth/providers')
+  getOAuthProviders() {
+    const providers: Array<Record<string, unknown>> = [];
+    if (this.configService.get<string>('GOOGLE_CLIENT_ID')) {
+      providers.push({
+        provider: 'google',
+        issuer: 'https://accounts.google.com',
+        discoveryDocument:
+          'https://accounts.google.com/.well-known/openid-configuration',
+        authorizationUrl: '/auth/google',
+        scope: ['email', 'profile'],
+      });
+    }
+    if (this.configService.get<string>('GITHUB_CLIENT_ID')) {
+      providers.push({
+        provider: 'github',
+        issuer: 'https://github.com',
+        authorizationUrl: '/auth/github',
+        scope: ['user:email'],
+      });
+    }
+    return { providers };
+  }
+
+  @Get('google')
+  @UseGuards(AuthGuard('google'))
+  googleLogin() {
+    // Guard handles the redirect to Google; nothing to do here.
+  }
+
+  @Get('google/callback')
+  @UseGuards(AuthGuard('google'))
+  async googleCallback(@Req() req: Request) {
+    const profile = req.user as OAuthProfile;
+    const user = await this.authService.findOrCreateOAuthUser(profile);
+    return this.authService.loginWithOAuthUser(user);
+  }
+
+  @Get('github')
+  @UseGuards(AuthGuard('github'))
+  githubLogin(): void {
+    return;
+  }
+
+  @Get('github/callback')
+  @UseGuards(AuthGuard('github'))
+  async githubCallback(@Req() request: Request) {
+    const profile = request.user as OAuthProfile;
+    const foundUser = await this.authService.findOrCreateOAuthUser(profile);
+    return this.authService.loginWithOAuthUser(foundUser);
+  }
 }
+

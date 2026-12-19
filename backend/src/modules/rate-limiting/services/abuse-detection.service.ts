@@ -11,6 +11,15 @@ interface AbuseRecord {
   firstSeen: number;
   lastSeen: number;
   ipAddresses: Set<string>;
+  fingerprints: Set<string>;
+  fingerprintFirstSeen: Record<string, number>;
+  fingerprintRequestCounts: Record<string, number>;
+}
+
+export interface FingerprintAnomalyResult {
+  isAnomalous: boolean;
+  isNewFingerprint: boolean;
+  requireCaptcha: boolean;
 }
 
 @Injectable()
@@ -90,6 +99,59 @@ export class AbuseDetectionService {
     await this.saveAbuseRecord(identifier, record);
   }
 
+  /**
+   * Tracks a client fingerprint (IP + user agent + TLS fingerprint + device id,
+   * see FingerprintService) against this identifier's abuse record, and flags a
+   * sudden burst of requests from a fingerprint that was not seen before — this
+   * catches abuse that rotates IP addresses but keeps the same device/browser,
+   * which plain per-IP rate limiting misses.
+   */
+  async detectFingerprintAnomaly(
+    identifier: string,
+    fingerprintHash: string,
+  ): Promise<FingerprintAnomalyResult> {
+    const record = await this.getAbuseRecord(identifier);
+    const now = Date.now();
+    const isNewFingerprint = !record.fingerprints.has(fingerprintHash);
+
+    record.fingerprints.add(fingerprintHash);
+    if (!record.fingerprintFirstSeen[fingerprintHash]) {
+      record.fingerprintFirstSeen[fingerprintHash] = now;
+    }
+    record.fingerprintRequestCounts[fingerprintHash] =
+      (record.fingerprintRequestCounts[fingerprintHash] || 0) + 1;
+
+    const ageMs = now - record.fingerprintFirstSeen[fingerprintHash];
+    const requestCount = record.fingerprintRequestCounts[fingerprintHash];
+    const burstWindowMs = ABUSE_DETECTION_CONFIG.rapidFireWindow * 1000;
+
+    // A "sudden burst from a new fingerprint": many requests from a fingerprint
+    // this identifier has used only within the current rapid-fire window.
+    const isAnomalous =
+      ageMs <= burstWindowMs &&
+      requestCount >= ABUSE_DETECTION_CONFIG.rapidFireThreshold;
+
+    if (isAnomalous) {
+      await this.recordViolation(
+        identifier,
+        `Burst of ${requestCount} requests from fingerprint ${fingerprintHash.slice(0, 12)} within ${ageMs}ms`,
+      );
+      this.logger.warn(
+        `Fingerprint anomaly for identifier ${identifier}: fingerprint ${fingerprintHash.slice(0, 12)} issued ${requestCount} requests in ${ageMs}ms`,
+      );
+    }
+
+    await this.saveAbuseRecord(identifier, record);
+
+    return {
+      isAnomalous,
+      isNewFingerprint,
+      // Escalate: require CAPTCHA once anomalous, otherwise the existing
+      // abuse-score-driven block (see detectAbuse) handles further escalation.
+      requireCaptcha: isAnomalous,
+    };
+  }
+
   async isBlocked(identifier: string): Promise<boolean> {
     const key = `abuse:block:${identifier}`;
     const blocked = await this.cacheManager.get<boolean>(key);
@@ -162,6 +224,9 @@ export class AbuseDetectionService {
       return {
         ...cached,
         ipAddresses: new Set(cached.ipAddresses || []),
+        fingerprints: new Set(cached.fingerprints || []),
+        fingerprintFirstSeen: cached.fingerprintFirstSeen || {},
+        fingerprintRequestCounts: cached.fingerprintRequestCounts || {},
       };
     }
 
@@ -172,6 +237,9 @@ export class AbuseDetectionService {
       firstSeen: Date.now(),
       lastSeen: Date.now(),
       ipAddresses: new Set<string>(),
+      fingerprints: new Set<string>(),
+      fingerprintFirstSeen: {},
+      fingerprintRequestCounts: {},
     };
   }
 
@@ -183,6 +251,7 @@ export class AbuseDetectionService {
     const toSave = {
       ...record,
       ipAddresses: Array.from(record.ipAddresses),
+      fingerprints: Array.from(record.fingerprints),
     };
     await this.cacheManager.set(key, toSave, 24 * 3600 * 1000);
   }

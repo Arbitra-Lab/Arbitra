@@ -16,12 +16,15 @@ import { Role } from './entities/role.entity';
 import { Permission } from './entities/permission.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { DatabaseEncryptionKeyService } from './database-encryption-key.service';
+import { SecretsRotationService } from './secrets-rotation.service';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     ConfigModule,
     AuditModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       SecurityEvent,
       ThreatEvent,
@@ -40,6 +43,7 @@ import { AuditModule } from '../audit/audit.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    SecretsRotationService,
     PermissionsGuard,
   ],
   exports: [
@@ -51,6 +55,7 @@ import { AuditModule } from '../audit/audit.module';
     EncryptionService,
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
+    SecretsRotationService,
     PermissionsGuard,
   ],
 })
