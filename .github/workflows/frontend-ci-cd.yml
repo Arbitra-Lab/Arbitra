@@ -53,6 +53,24 @@ jobs:
       - name: Run unit tests
         run: pnpm test
 
+      - name: Generate coverage report
+        run: pnpm run test:cov
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v4
+        with:
+          files: ./frontend/coverage/lcov.info
+          flags: frontend
+          fail_ci_if_error: false
+
+      - name: Upload coverage HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: frontend-coverage-html
+          path: frontend/coverage/
+          retention-days: 7
+
   build:
     name: Build
     runs-on: ubuntu-latest

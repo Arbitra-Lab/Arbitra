@@ -2,7 +2,7 @@
 # Mirrors the frontend-ci-cd.yml GitHub Actions workflow
 # Use this to run all frontend pipeline checks locally before creating a PR
 
-.PHONY: help check-pnpm install audit lint format format-check test build clean setup ci pre-commit
+.PHONY: help check-pnpm install audit lint format format-check test test-cov build clean setup ci pre-commit
 
 # Colors for output
 BLUE := \033[0;34m
@@ -87,6 +87,12 @@ test: install
 	pnpm test --run
 	@echo "$(GREEN)✅ Tests passed$(NC)"
 
+test-cov: install ## Run tests with coverage report (fails below 80%)
+	@echo "$(BLUE)🧪 Running tests with coverage...$(NC)"
+	pnpm run test:cov
+	@echo "$(GREEN)✅ Coverage report generated$(NC)"
+	@echo "$(YELLOW)Coverage report available at: coverage/index.html$(NC)"
+
 ##@ Build
 
 build: install
@@ -102,7 +108,7 @@ pre-commit: format-check test
 	@echo "   Ready to commit your changes."
 	@echo ""
 
-ci: install audit format-check test build
+ci: install audit format-check test-cov build
 	@echo ""
 	@echo "$(GREEN)═══════════════════════════════════════════════════════════$(NC)"
 	@echo "$(GREEN)✅ FULL FRONTEND CI PIPELINE PASSED SUCCESSFULLY$(NC)"
