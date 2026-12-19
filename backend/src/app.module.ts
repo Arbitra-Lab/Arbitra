@@ -21,6 +21,7 @@ import { StellarModule } from './modules/stellar/stellar.module';
 import { DisputesModule } from './modules/disputes/disputes.module';
 import { GovernanceModule } from './modules/governance/governance.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
+import { CaptchaModule } from './modules/security/captcha/captcha.module';
 import { StatusModule } from './modules/status/status.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
@@ -192,6 +193,7 @@ import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
     DisputesModule,
     GovernanceModule,
     MonitoringModule,
+    CaptchaModule,
     StatusModule,
     // Load HealthModule only when not generating OpenAPI (avoids loading broken @nestjs/terminus in script)
     ...(process.env.OPENAPI_GENERATE !== 'true'
@@ -284,8 +286,5 @@ export class AppModule implements NestModule {
 
     // Real-time threat detection (applied to all API routes)
     consumer.apply(ThreatDetectionMiddleware).forRoutes('api/*path');
-  }
-}
-i/*path');
   }
 }

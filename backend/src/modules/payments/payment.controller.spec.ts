@@ -10,6 +10,8 @@ import {
 } from './payment.controller';
 import { PaymentService } from './payment.service';
 import { AuditService } from '../audit/audit.service';
+import { CaptchaService } from '../security/captcha/captcha.service';
+import { UsersService } from '../users/users.service';
 import { CreatePaymentRecordDto } from './dto/record-payment.dto';
 import { ProcessRefundDto } from './dto/process-refund.dto';
 import { CreatePaymentMethodDto } from './dto/create-payment-method.dto';
@@ -83,6 +85,22 @@ describe('Payment Controllers', () => {
         {
           provide: ConfigService,
           useValue: { get: jest.fn().mockReturnValue('100000') },
+        },
+        {
+          provide: CaptchaService,
+          useValue: {
+            isConfigured: jest.fn().mockReturnValue(false),
+            verify: jest.fn().mockResolvedValue({
+              success: true,
+              provider: 'disabled',
+            }),
+          },
+        },
+        {
+          provide: UsersService,
+          useValue: {
+            findByEmail: jest.fn().mockResolvedValue(null),
+          },
         },
       ],
     }).compile();

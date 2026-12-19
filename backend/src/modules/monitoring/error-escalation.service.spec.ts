@@ -101,6 +101,53 @@ describe('ErrorEscalationService', () => {
     expect(errorNotificationService.notifyAlert).not.toHaveBeenCalled();
   });
 
+  describe('acknowledgement (#653)', () => {
+    it('acknowledges a tracked alert and records who', () => {
+      const tracked = service.trackFiringAlert(alert);
+
+      const result = service.acknowledgeAlert(tracked.fingerprint, 'oncall@arbitra.app');
+
+      expect(result).toBe(true);
+      expect(tracked.acknowledgedBy).toBe('oncall@arbitra.app');
+      expect(tracked.acknowledgedAt).toBeInstanceOf(Date);
+    });
+
+    it('returns false when acknowledging an alert that is not tracked', () => {
+      expect(service.acknowledgeAlert('unknown::fingerprint', 'oncall@arbitra.app')).toBe(
+        false,
+      );
+    });
+
+    it('defers the team-tier escalation once acknowledged', async () => {
+      const tracked = service.trackFiringAlert(alert);
+      tracked.lastEscalationTier = EscalationTier.ONCALL;
+      service.acknowledgeAlert(tracked.fingerprint, 'oncall@arbitra.app');
+
+      await service.processEscalations();
+
+      expect(errorNotificationService.notifyAlert).not.toHaveBeenCalled();
+      expect(tracked.lastEscalationTier).toBe(EscalationTier.ONCALL);
+    });
+
+    it('still forces the management tier even if acknowledged (past tier3Minutes)', async () => {
+      const oldAlert: AlertPayload = {
+        ...alert,
+        startsAt: new Date(Date.now() - 35 * 60 * 1000).toISOString(),
+      };
+      const tracked = service.trackFiringAlert(oldAlert);
+      tracked.lastEscalationTier = EscalationTier.TEAM;
+      service.acknowledgeAlert(tracked.fingerprint, 'oncall@arbitra.app');
+
+      await service.processEscalations();
+
+      expect(errorNotificationService.notifyAlert).toHaveBeenCalledWith(
+        oldAlert,
+        EscalationTier.MANAGEMENT,
+      );
+      expect(tracked.lastEscalationTier).toBe(EscalationTier.MANAGEMENT);
+    });
+  });
+
   it('builds stable fingerprints for identical labels', () => {
     const first = service.buildFingerprint(alert);
     const second = service.buildFingerprint({

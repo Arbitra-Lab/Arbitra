@@ -1,5 +1,5 @@
 import { Injectable, Logger } from '@nestjs/common';
-import { AlertPayload } from './alert.types';
+import { AlertPayload, TrackedAlert } from './alert.types';
 import { ErrorEscalationService } from './error-escalation.service';
 import { ErrorNotificationService } from './error-notification.service';
 import { EscalationTier } from './alert.types';
@@ -48,6 +48,14 @@ export class AlertService {
         EscalationTier.ONCALL,
       );
     }
+  }
+
+  acknowledge(fingerprint: string, by: string): boolean {
+    return this.errorEscalationService.acknowledgeAlert(fingerprint, by);
+  }
+
+  getActiveAlerts(): TrackedAlert[] {
+    return this.errorEscalationService.getActiveAlerts();
   }
 
   private async handleResolvedAlert(alert: AlertPayload): Promise<void> {

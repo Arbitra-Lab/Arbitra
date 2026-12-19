@@ -31,6 +31,7 @@ describe('ErrorNotificationService', () => {
     ALERT_ESCALATION_EMAIL: 'platform@arbitra.app',
     ALERT_MANAGEMENT_EMAIL: 'leads@arbitra.app',
     SLACK_ALERT_WEBHOOK_URL: 'https://hooks.slack.com/services/test',
+    PAGERDUTY_ROUTING_KEY: 'test-routing-key',
   };
 
   beforeEach(async () => {
@@ -118,5 +119,73 @@ describe('ErrorNotificationService', () => {
   it('identifies actionable severities', () => {
     expect(service.isActionableSeverity(AlertSeverity.CRITICAL)).toBe(true);
     expect(service.isActionableSeverity(AlertSeverity.INFO)).toBe(false);
+  });
+
+  describe('PagerDuty (#653)', () => {
+    it('triggers a PagerDuty event for a critical alert, with a stable dedup_key', async () => {
+      await service.notifyAlert(baseAlert, EscalationTier.ONCALL);
+
+      expect(httpService.post).toHaveBeenCalledWith(
+        'https://events.pagerduty.com/v2/enqueue',
+        expect.objectContaining({
+          routing_key: 'test-routing-key',
+          event_action: 'trigger',
+          dedup_key: expect.stringContaining('HighErrorRate'),
+          payload: expect.objectContaining({ severity: 'critical' }),
+        }),
+      );
+    });
+
+    it('does not trigger PagerDuty for a non-actionable (info) alert', async () => {
+      await service.notifyAlert(
+        { ...baseAlert, labels: { ...baseAlert.labels, severity: 'info' } },
+        EscalationTier.ONCALL,
+      );
+
+      const pagerDutyCalls = httpService.post.mock.calls.filter(
+        ([url]) => url === 'https://events.pagerduty.com/v2/enqueue',
+      );
+      expect(pagerDutyCalls).toHaveLength(0);
+    });
+
+    it('resolves the matching PagerDuty incident on notifyResolved, with the same dedup_key as the trigger', async () => {
+      await service.notifyAlert(baseAlert, EscalationTier.ONCALL);
+      const triggerCall = httpService.post.mock.calls.find(
+        ([url]) => url === 'https://events.pagerduty.com/v2/enqueue',
+      );
+      const dedupKey = (triggerCall?.[1] as { dedup_key: string }).dedup_key;
+
+      httpService.post.mockClear();
+      await service.notifyResolved(baseAlert);
+
+      expect(httpService.post).toHaveBeenCalledWith(
+        'https://events.pagerduty.com/v2/enqueue',
+        expect.objectContaining({ event_action: 'resolve', dedup_key: dedupKey }),
+      );
+    });
+
+    it('skips PagerDuty entirely when PAGERDUTY_ROUTING_KEY is unset', async () => {
+      config.PAGERDUTY_ROUTING_KEY = undefined as unknown as string;
+
+      await service.notifyAlert(baseAlert, EscalationTier.ONCALL);
+
+      const pagerDutyCalls = httpService.post.mock.calls.filter(
+        ([url]) => url === 'https://events.pagerduty.com/v2/enqueue',
+      );
+      expect(pagerDutyCalls).toHaveLength(0);
+      config.PAGERDUTY_ROUTING_KEY = 'test-routing-key';
+    });
+
+    it('continues when the PagerDuty call fails', async () => {
+      httpService.post.mockImplementation((url: string) =>
+        url === 'https://events.pagerduty.com/v2/enqueue'
+          ? throwError(() => new Error('PagerDuty unavailable'))
+          : of({ data: 'ok' }),
+      );
+
+      await expect(
+        service.notifyAlert(baseAlert, EscalationTier.ONCALL),
+      ).resolves.not.toThrow();
+    });
   });
 });

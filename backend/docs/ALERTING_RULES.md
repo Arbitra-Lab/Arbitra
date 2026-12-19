@@ -77,6 +77,8 @@ curl http://prometheus:9090/api/v1/query?query='rate(http_requests_total{status=
 4. Review recent deployments
 5. Scale up if resource-constrained
 
+**Runbook:** [HIGH_ERROR_RATE_RUNBOOK.md](../deployment/runbooks/HIGH_ERROR_RATE_RUNBOOK.md)
+
 ### 2. CriticalExceptionRate
 
 **Condition**: Critical exceptions > 0.1/s for 1 minute
@@ -113,6 +115,8 @@ kubectl logs -n production -l app=arbitra-backend | grep -A 5 "Exception"
 2. Identify root cause
 3. Deploy fix or workaround
 4. Monitor for recurrence
+
+**Runbook:** [HIGH_ERROR_RATE_RUNBOOK.md](../deployment/runbooks/HIGH_ERROR_RATE_RUNBOOK.md)
 
 ### 3. DatabaseConnectionPoolExhausted
 
@@ -154,6 +158,8 @@ kubectl exec -it <pod-name> -n production -- npm run db:monitor:health
 4. Scale up database resources
 5. Implement connection pooling
 
+**Runbook:** [DATABASE_SLOW_PERFORMANCE_RUNBOOK.md](../deployment/runbooks/DATABASE_SLOW_PERFORMANCE_RUNBOOK.md)
+
 ### 4. DatabaseQueryTimeout
 
 **Condition**: > 0.5 timeouts/s for 2 minutes
@@ -191,6 +197,8 @@ kubectl exec -it <pod-name> -n production -- npm run db:perf-report
 3. Optimize query logic
 4. Increase query timeout
 5. Scale up database
+
+**Runbook:** [DATABASE_SLOW_PERFORMANCE_RUNBOOK.md](../deployment/runbooks/DATABASE_SLOW_PERFORMANCE_RUNBOOK.md)
 
 ### 5. RedisConnectionLost
 
@@ -308,6 +316,8 @@ curl https://api.payment-gateway.com/status
 4. Contact payment provider if needed
 5. Implement retry logic
 
+**Runbook:** [PAYMENT_STUCK_RUNBOOK.md](../deployment/runbooks/PAYMENT_STUCK_RUNBOOK.md)
+
 ### 8. StellarBlockchainUnavailable
 
 **Condition**: > 10 Stellar API errors in 5 minutes
@@ -345,6 +355,8 @@ curl http://prometheus:9090/api/v1/query?query='stellar_api_rate_limit_remaining
 3. Check rate limits
 4. Implement exponential backoff
 5. Contact Stellar support if needed
+
+**Runbook:** [PAYMENT_STUCK_RUNBOOK.md](../deployment/runbooks/PAYMENT_STUCK_RUNBOOK.md)
 
 ### 9. ServiceDown
 
@@ -387,6 +399,8 @@ kubectl get nodes
 4. Check node resources
 5. Review recent deployments
 
+**Runbook:** [SERVICE_DOWN_RUNBOOK.md](../deployment/runbooks/SERVICE_DOWN_RUNBOOK.md)
+
 ### 10. HealthCheckFailing
 
 **Condition**: Health check endpoint failing for 2 minutes
@@ -424,6 +438,8 @@ kubectl logs -n production -l app=arbitra-backend | grep "health"
 3. Verify Redis connectivity
 4. Check external services
 5. Review application logs
+
+**Runbook:** [SERVICE_DOWN_RUNBOOK.md](../deployment/runbooks/SERVICE_DOWN_RUNBOOK.md)
 
 ### 11. DatabaseUnreachable
 
@@ -463,6 +479,8 @@ kubectl logs -n production -l app=arbitra-backend | grep "connection"
 4. Check connection pool
 5. Restart database if necessary
 
+**Runbook:** [SERVICE_DOWN_RUNBOOK.md](../deployment/runbooks/SERVICE_DOWN_RUNBOOK.md)
+
 ### 12. EscrowTransactionFailure
 
 **Condition**: Escrow failures > 0.05/s for 2 minutes
@@ -500,6 +518,8 @@ curl https://horizon.stellar.org/
 3. Verify transaction data
 4. Check smart contract
 5. Implement retry logic
+
+**Runbook:** [PAYMENT_STUCK_RUNBOOK.md](../deployment/runbooks/PAYMENT_STUCK_RUNBOOK.md)
 
 ## Warning Alerts
 
@@ -584,6 +604,8 @@ kubectl exec -it <pod-name> -n production -- psql -c "EXPLAIN ANALYZE <query>"
 3. Optimize query logic
 4. Implement query caching
 
+**Runbook:** [DATABASE_SLOW_PERFORMANCE_RUNBOOK.md](../deployment/runbooks/DATABASE_SLOW_PERFORMANCE_RUNBOOK.md)
+
 ### 4. HighDatabaseConnections
 
 **Condition**: > 70% of connections in use for 5 minutes
@@ -612,6 +634,8 @@ curl http://prometheus:9090/api/v1/query_range?query='db_pool_active_connections
 2. Optimize query performance
 3. Increase connection pool size
 4. Scale up database
+
+**Runbook:** [DATABASE_SLOW_PERFORMANCE_RUNBOOK.md](../deployment/runbooks/DATABASE_SLOW_PERFORMANCE_RUNBOOK.md)
 
 ### 5. RedisCacheHitRateLow
 
@@ -752,6 +776,8 @@ curl http://prometheus:9090/api/v1/query?query='rate(webhook_delivery_failures_t
 3. Implement retry logic
 4. Check network connectivity
 
+**Runbook:** [HIGH_ERROR_RATE_RUNBOOK.md](../deployment/runbooks/HIGH_ERROR_RATE_RUNBOOK.md)
+
 ### 10. DisputeResolutionDelayed
 
 **Condition**: > 100 pending disputes for 30 minutes
@@ -779,6 +805,8 @@ curl http://prometheus:9090/api/v1/query?query='disputes_resolution_time_seconds
 3. Allocate more resources
 4. Implement automated resolution
 
+**Runbook:** [QUEUE_BACKLOG_RUNBOOK.md](../deployment/runbooks/QUEUE_BACKLOG_RUNBOOK.md)
+
 ### 11. KYCVerificationBacklog
 
 **Condition**: > 50 pending KYC verifications for 30 minutes
@@ -805,6 +833,8 @@ curl http://prometheus:9090/api/v1/query?query='kyc_verification_time_seconds'
 2. Allocate more resources
 3. Implement automated verification
 4. Prioritize high-value users
+
+**Runbook:** [QUEUE_BACKLOG_RUNBOOK.md](../deployment/runbooks/QUEUE_BACKLOG_RUNBOOK.md)
 
 ### 12. DiskSpaceRunningLow
 
