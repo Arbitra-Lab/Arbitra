@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "0 3 * * 1"
     - cron: "0 * * * *"
+    - cron: "0 4 * * 1"
   workflow_dispatch:
 
 permissions:
@@ -80,10 +81,62 @@ jobs:
           DB_SSL: "true"
         run: pnpm run db:consistency
 
+  backup-verification:
+    name: Weekly backup restore verification (issue #657)
+    if: github.event_name == 'workflow_dispatch' || github.event.schedule == '0 4 * * 1'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      DB_HOST: localhost
+      DB_PORT: "5432"
+      DB_USERNAME: postgres
+      DB_PASSWORD: password
+      RECOVERY_TIME_BUDGET_SEC: "3600"
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: pnpm
+          cache-dependency-path: backend/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install postgresql-client
+        run: sudo apt-get update && sudo apt-get install -y postgresql-client
+
+      - name: Run backup restore verification
+        run: pnpm run db:backup-verify
+
   incident-review:
     name: Create incident review issue on failure
-    if: always() && (needs.chaos.result == 'failure' || needs.database-consistency.result == 'failure')
-    needs: [chaos, database-consistency]
+    if: >-
+      always() &&
+      (needs.chaos.result == 'failure' || needs.database-consistency.result == 'failure' || needs.backup-verification.result == 'failure')
+    needs: [chaos, database-consistency, backup-verification]
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -94,6 +147,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CHAOS_RESULT: ${{ needs.chaos.result }}
           DATABASE_RESULT: ${{ needs.database-consistency.result }}
+          BACKUP_VERIFICATION_RESULT: ${{ needs.backup-verification.result }}
         run: |
           gh issue create \
             --repo "$GITHUB_REPOSITORY" \
@@ -102,4 +156,5 @@ jobs:
 
           - Chaos tests: $CHAOS_RESULT
           - Database consistency: $DATABASE_RESULT
+          - Backup restore verification: $BACKUP_VERIFICATION_RESULT
           - Run: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
