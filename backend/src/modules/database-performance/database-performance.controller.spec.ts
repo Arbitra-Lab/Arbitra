@@ -1,12 +1,14 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { DatabasePerformanceController } from './database-performance.controller';
 import { DatabasePerformanceService } from './database-performance.service';
+import { QueryPlanCacheService } from './query-plan-cache.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 
 describe('DatabasePerformanceController', () => {
   let controller: DatabasePerformanceController;
   let service: DatabasePerformanceService;
+  let queryPlanCacheService: QueryPlanCacheService;
 
   beforeEach(async () => {
     const mockService = {
@@ -26,12 +28,21 @@ describe('DatabasePerformanceController', () => {
       getLastOptimizationReport: jest.fn().mockResolvedValue(null),
     };
 
+    const mockQueryPlanCacheService = {
+      getStats: jest.fn().mockReturnValue({ hits: 0, misses: 0, hitRate: 0 }),
+      invalidateOnSchemaChange: jest.fn().mockResolvedValue(undefined),
+    };
+
     const module: TestingModule = await Test.createTestingModule({
       controllers: [DatabasePerformanceController],
       providers: [
         {
           provide: DatabasePerformanceService,
           useValue: mockService,
+        },
+        {
+          provide: QueryPlanCacheService,
+          useValue: mockQueryPlanCacheService,
         },
       ],
     })
@@ -46,6 +57,9 @@ describe('DatabasePerformanceController', () => {
     );
     service = module.get<DatabasePerformanceService>(
       DatabasePerformanceService,
+    );
+    queryPlanCacheService = module.get<QueryPlanCacheService>(
+      QueryPlanCacheService,
     );
   });
 
@@ -68,5 +82,17 @@ describe('DatabasePerformanceController', () => {
   it('should run nightly optimization', async () => {
     await controller.runNightlyOptimization();
     expect(service.runNightlyIndexOptimization).toHaveBeenCalled();
+  });
+
+  it('should return query plan cache stats', () => {
+    const result = controller.getQueryPlanCacheStats();
+    expect(result).toEqual({ hits: 0, misses: 0, hitRate: 0 });
+    expect(queryPlanCacheService.getStats).toHaveBeenCalled();
+  });
+
+  it('should invalidate the query plan cache', async () => {
+    const result = await controller.invalidateQueryPlanCache();
+    expect(result).toEqual({ invalidated: true });
+    expect(queryPlanCacheService.invalidateOnSchemaChange).toHaveBeenCalled();
   });
 });

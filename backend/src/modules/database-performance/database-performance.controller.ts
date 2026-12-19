@@ -1,6 +1,7 @@
 import { Controller, Get, Post, UseGuards } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiBearerAuth } from '@nestjs/swagger';
 import { DatabasePerformanceService } from './database-performance.service';
+import { QueryPlanCacheService } from './query-plan-cache.service';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
@@ -13,7 +14,25 @@ import { UserRole } from '../users/entities/user.entity';
 export class DatabasePerformanceController {
   constructor(
     private readonly performanceService: DatabasePerformanceService,
+    private readonly queryPlanCacheService: QueryPlanCacheService,
   ) {}
+
+  @Get('query-plan-cache/stats')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({ summary: 'Get query plan cache hit/miss statistics' })
+  getQueryPlanCacheStats() {
+    return this.queryPlanCacheService.getStats();
+  }
+
+  @Post('query-plan-cache/invalidate')
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary: 'Invalidate the query plan cache after a schema change',
+  })
+  async invalidateQueryPlanCache() {
+    await this.queryPlanCacheService.invalidateOnSchemaChange();
+    return { invalidated: true };
+  }
 
   @Get('report')
   @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
