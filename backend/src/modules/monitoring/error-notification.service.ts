@@ -6,6 +6,7 @@ import { EmailService } from '../notifications/email.service';
 import {
   AlertPayload,
   AlertSeverity,
+  buildAlertFingerprint,
   EscalationTier,
   HealthDegradationPayload,
 } from './alert.types';
@@ -87,6 +88,10 @@ export class ErrorNotificationService {
     if (this.shouldNotifySlack(severity, tier)) {
       await this.sendSlackNotification(subject, message);
     }
+
+    if (this.shouldNotifyPagerDuty(severity)) {
+      await this.sendPagerDutyEvent('trigger', alert, severity);
+    }
   }
 
   async notifyResolved(alert: AlertPayload): Promise<void> {
@@ -119,6 +124,10 @@ export class ErrorNotificationService {
     }
 
     await this.sendSlackNotification(subject, message);
+
+    if (this.isActionableSeverity(severity)) {
+      await this.sendPagerDutyEvent('resolve', alert, severity);
+    }
   }
 
   async notifyHealthDegradation(
@@ -185,6 +194,89 @@ export class ErrorNotificationService {
         error instanceof Error ? error.stack : String(error),
       );
     }
+  }
+
+  /**
+   * PagerDuty Events API v2 (https://developer.pagerduty.com/docs/events-api-v2/trigger-events/).
+   * Gated on PAGERDUTY_ROUTING_KEY being configured, same pattern as
+   * sendSlackNotification — silently skipped (not an error) when unset, so
+   * this is opt-in per deployment rather than a hard dependency.
+   *
+   * dedup_key uses the alert's fingerprint so a later "resolve" event
+   * closes the same PagerDuty incident the "trigger" opened, instead of
+   * PagerDuty treating every alert occurrence as a new incident.
+   */
+  private async sendPagerDutyEvent(
+    action: 'trigger' | 'resolve',
+    alert: AlertPayload,
+    severity: AlertSeverity,
+  ): Promise<void> {
+    const routingKey = this.configService.get<string>('PAGERDUTY_ROUTING_KEY');
+    if (!routingKey) {
+      this.logger.debug(
+        'PAGERDUTY_ROUTING_KEY not configured; skipping PagerDuty',
+      );
+      return;
+    }
+
+    const dedupKey = buildAlertFingerprint(alert);
+    const body =
+      action === 'trigger'
+        ? {
+            routing_key: routingKey,
+            event_action: 'trigger',
+            dedup_key: dedupKey,
+            payload: {
+              summary:
+                alert.annotations.summary ??
+                alert.labels.alertname ??
+                'Arbitra alert',
+              source: alert.labels.instance ?? 'arbitra-backend',
+              severity: this.toPagerDutySeverity(severity),
+              custom_details: {
+                description: alert.annotations.description,
+                labels: alert.labels,
+                startsAt: alert.startsAt,
+              },
+            },
+          }
+        : {
+            routing_key: routingKey,
+            event_action: 'resolve',
+            dedup_key: dedupKey,
+          };
+
+    try {
+      await firstValueFrom(
+        this.httpService.post('https://events.pagerduty.com/v2/enqueue', body),
+      );
+      this.logger.log(`PagerDuty ${action} event sent`);
+    } catch (error: unknown) {
+      this.logger.error(
+        `Failed to send PagerDuty ${action} event`,
+        error instanceof Error ? error.stack : String(error),
+      );
+    }
+  }
+
+  private toPagerDutySeverity(
+    severity: AlertSeverity,
+  ): 'critical' | 'error' | 'warning' | 'info' {
+    switch (severity) {
+      case AlertSeverity.CRITICAL:
+        return 'critical';
+      case AlertSeverity.HIGH:
+        return 'error';
+      case AlertSeverity.WARNING:
+      case AlertSeverity.MEDIUM:
+        return 'warning';
+      default:
+        return 'info';
+    }
+  }
+
+  shouldNotifyPagerDuty(severity: AlertSeverity): boolean {
+    return [AlertSeverity.CRITICAL, AlertSeverity.HIGH].includes(severity);
   }
 
   private buildSubject(

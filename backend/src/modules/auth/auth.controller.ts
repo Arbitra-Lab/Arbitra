@@ -28,6 +28,8 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthResponseDto, MessageResponseDto } from './dto/auth-response.dto';
+import { CaptchaGuard } from '../security/captcha/captcha.guard';
+import { RequireCaptcha } from '../security/captcha/require-captcha.decorator';
 import { ErrorResponseDto } from '../../common/dto/error-response.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 import { CurrentUser } from './decorators/current-user.decorator';
@@ -62,6 +64,8 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @UseGuards(CaptchaGuard)
+  @RequireCaptcha()
   @AuditLog({
     action: AuditAction.USER_REGISTERED,
     entityType: 'User',
@@ -136,6 +140,8 @@ export class AuthController {
   }
 
   @Post('login')
+  @UseGuards(CaptchaGuard)
+  @RequireCaptcha({ afterFailures: 3 })
   @AuditLog({
     action: AuditAction.LOGIN,
     entityType: 'User',
