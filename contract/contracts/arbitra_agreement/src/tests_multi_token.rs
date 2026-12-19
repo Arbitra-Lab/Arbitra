@@ -624,3 +624,71 @@ fn test_create_agreement_with_token_stores_token() {
     let fetched_token = client.get_agreement_token(&agreement_id);
     assert_eq!(fetched_token, token_addr);
 }
+
+#[test]
+fn test_failed_payment_changes_nothing_and_can_be_retried() {
+    let env = Env::default();
+    env.mock_all_auths();
+    let client = create_contract(&env);
+    let admin = Address::generate(&env);
+    initialize_contract(&env, &client, &admin);
+
+    let tenant = Address::generate(&env);
+    let landlord = Address::generate(&env);
+    let token_address = env
+        .register_stellar_asset_contract_v2(Address::generate(&env))
+        .address();
+    client.add_supported_token(
+        &token_address,
+        &String::from_str(&env, "USDC"),
+        &6,
+        &1,
+        &1000000000,
+    );
+
+    let agreement_id = client.create_agreement_with_token(&AgreementInput {
+        agreement_id: String::from_str(&env, "RECOVERY"),
+        user: tenant.clone(),
+        admin: landlord.clone(),
+        agent: None,
+        terms: AgreementTerms {
+            monthly_rent: 1000,
+            security_deposit: 2000,
+            start_date: 100,
+            end_date: 1000000,
+            agent_commission_rate: 0,
+        },
+        payment_token: token_address.clone(),
+        metadata_uri: String::from_str(&env, ""),
+        attributes: Vec::new(&env),
+    });
+    client.submit_agreement(&landlord, &agreement_id);
+    client.sign_agreement(&tenant, &agreement_id);
+    client.approve_agreement(&admin, &agreement_id);
+
+    let token = soroban_sdk::token::Client::new(&env, &token_address);
+    let token_admin = soroban_sdk::token::StellarAssetClient::new(&env, &token_address);
+    token_admin.mint(&tenant, &400);
+    let before = client.get_agreement(&agreement_id).unwrap();
+
+    // The tenant holds 400 but owes 1000, so the token transfer fails.
+    let result = client.try_make_payment_with_token(&agreement_id, &1000, &token_address);
+    assert!(result.is_err());
+
+    // No payment is recorded and no tokens move.
+    assert_eq!(client.get_agreement(&agreement_id).unwrap(), before);
+    assert_eq!(client.get_payment_history(&agreement_id).len(), 0);
+    assert_eq!(token.balance(&tenant), 400);
+    assert_eq!(token.balance(&client.address), 0);
+
+    // After topping up, the same payment succeeds and is counted once.
+    token_admin.mint(&tenant, &600);
+    client.make_payment_with_token(&agreement_id, &1000, &token_address);
+
+    let after = client.get_agreement(&agreement_id).unwrap();
+    assert_eq!(after.total_rent_paid, 1000);
+    assert_eq!(after.payment_count, 1);
+    assert_eq!(client.get_payment_history(&agreement_id).len(), 1);
+    assert_eq!(token.balance(&tenant), 0);
+    assert_eq!(token.balance(&client.address), 1000);
+}

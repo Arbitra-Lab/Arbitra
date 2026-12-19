@@ -5,6 +5,7 @@ import { RateLimitGuard } from '../guards/rate-limit.guard';
 import { RateLimitService } from '../services/rate-limit.service';
 import { AbuseDetectionService } from '../services/abuse-detection.service';
 import { RateLimitAnalyticsService } from '../services/rate-limit-analytics.service';
+import { FingerprintService } from '../services/fingerprint.service';
 import { UserRole } from '../../users/entities/user.entity';
 import { EndpointCategory } from '../types/rate-limit.types';
 
@@ -13,6 +14,7 @@ describe('RateLimitGuard', () => {
   let rateLimitService: jest.Mocked<RateLimitService>;
   let abuseDetectionService: jest.Mocked<AbuseDetectionService>;
   let analyticsService: jest.Mocked<RateLimitAnalyticsService>;
+  let fingerprintService: jest.Mocked<FingerprintService>;
   let reflector: jest.Mocked<Reflector>;
 
   beforeEach(async () => {
@@ -38,6 +40,11 @@ describe('RateLimitGuard', () => {
             isBlocked: jest.fn(),
             recordRequest: jest.fn(),
             detectAbuse: jest.fn(),
+            detectFingerprintAnomaly: jest.fn().mockResolvedValue({
+              isAnomalous: false,
+              isNewFingerprint: true,
+              requireCaptcha: false,
+            }),
           },
         },
         {
@@ -47,6 +54,20 @@ describe('RateLimitGuard', () => {
             recordAbuseDetection: jest.fn(),
           },
         },
+        {
+          provide: FingerprintService,
+          useValue: {
+            build: jest.fn().mockReturnValue({
+              hash: 'test-fingerprint-hash',
+              components: {
+                ipAddress: '192.168.1.1',
+                userAgent: 'test',
+                tlsFingerprint: '',
+                deviceId: '',
+              },
+            }),
+          },
+        },
       ],
     }).compile();
 
@@ -54,6 +75,7 @@ describe('RateLimitGuard', () => {
     rateLimitService = module.get(RateLimitService);
     abuseDetectionService = module.get(AbuseDetectionService);
     analyticsService = module.get(RateLimitAnalyticsService);
+    fingerprintService = module.get(FingerprintService);
     reflector = module.get(Reflector);
   });
 

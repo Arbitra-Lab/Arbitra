@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import {
   AlertPayload,
   AlertSeverity,
+  buildAlertFingerprint,
   EscalationTier,
   TrackedAlert,
 } from './alert.types';
@@ -48,6 +49,25 @@ export class ErrorEscalationService {
     return Array.from(this.activeAlerts.values());
   }
 
+  /**
+   * Records that an on-call responder is already handling this alert, so
+   * the next (TEAM) escalation tier is deferred. Returns false if no
+   * tracked alert matches the fingerprint (already resolved, or never
+   * fired through this process).
+   */
+  acknowledgeAlert(fingerprint: string, by: string): boolean {
+    const tracked = this.activeAlerts.get(fingerprint);
+    if (!tracked) {
+      return false;
+    }
+    tracked.acknowledgedAt = new Date();
+    tracked.acknowledgedBy = by;
+    this.logger.log(
+      `Alert ${tracked.alert.labels.alertname} acknowledged by ${by}`,
+    );
+    return true;
+  }
+
   @Cron(CronExpression.EVERY_MINUTE)
   async processEscalations(): Promise<void> {
     if (!this.errorNotificationService.isEnabled()) {
@@ -75,12 +95,17 @@ export class ErrorEscalationService {
 
       if (
         tracked.lastEscalationTier < EscalationTier.TEAM &&
-        elapsedMinutes >= tier2Minutes
+        elapsedMinutes >= tier2Minutes &&
+        !tracked.acknowledgedAt
       ) {
         await this.escalate(tracked, EscalationTier.TEAM);
         continue;
       }
 
+      // Tier 3 is a *forced* escalation (per #653's acceptance criteria):
+      // it fires at tier3Minutes regardless of acknowledgment, so a stale
+      // ack on a still-unresolved incident can't suppress visibility
+      // forever.
       if (
         tracked.lastEscalationTier < EscalationTier.MANAGEMENT &&
         elapsedMinutes >= tier3Minutes &&
@@ -103,11 +128,7 @@ export class ErrorEscalationService {
   }
 
   buildFingerprint(alert: AlertPayload): string {
-    const labels = Object.keys(alert.labels)
-      .sort()
-      .map((key) => `${key}=${alert.labels[key]}`)
-      .join('|');
-    return `${alert.labels.alertname ?? 'unknown'}::${labels}`;
+    return buildAlertFingerprint(alert);
   }
 
   private resolveSeverity(raw?: string): AlertSeverity {

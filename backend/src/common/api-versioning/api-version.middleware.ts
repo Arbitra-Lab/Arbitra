@@ -8,13 +8,14 @@ import {
   API_MIGRATION_HINT_HEADER,
   ApiVersionConfig,
 } from './api-version.constants';
+import { MetricsService } from '../../modules/monitoring/metrics.service';
 
 @Injectable()
 export class ApiVersionMiddleware implements NestMiddleware {
   private readonly logger = new Logger(ApiVersionMiddleware.name);
   private readonly versionConfigs: Map<string, ApiVersionConfig>;
 
-  constructor() {
+  constructor(private readonly metricsService: MetricsService) {
     this.versionConfigs = new Map(
       API_VERSION_CONFIGS.map((config) => [config.version, config]),
     );
@@ -47,6 +48,11 @@ export class ApiVersionMiddleware implements NestMiddleware {
       if (config.migrationHint) {
         res.setHeader(API_MIGRATION_HINT_HEADER, config.migrationHint);
       }
+      this.metricsService.recordDeprecatedApiUsage(
+        `v${version}`,
+        req.path,
+        req.method,
+      );
       this.logger.warn(
         `Deprecated API version v${version} called: ${req.method} ${req.path}`,
       );

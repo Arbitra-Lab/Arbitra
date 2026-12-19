@@ -93,4 +93,11 @@ export class RegisterDto {
   @IsString({ message: 'Referral code must be a string' })
   @MaxLength(10, { message: 'Referral code must not exceed 10 characters' })
   referralCode?: string;
+
+  @ApiPropertyOptional({
+    description: 'CAPTCHA token proving a human submitted this signup (#642)',
+  })
+  @IsOptional()
+  @IsString({ message: 'captchaToken must be a string' })
+  captchaToken?: string;
 }

@@ -31,6 +31,8 @@ import { UpdatePaymentScheduleDto } from './dto/update-payment-schedule.dto';
 import { PaymentScheduleFiltersDto } from './dto/payment-schedule-filters.dto';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { MfaEnforcementGuard } from '../auth/guards/mfa-enforcement.guard';
+import { CaptchaGuard } from '../security/captcha/captcha.guard';
+import { RequireCaptcha } from '../security/captcha/require-captcha.decorator';
 import { AuditLog } from '../audit/decorators/audit-log.decorator';
 import { AuditAction, AuditLevel } from '../audit/entities/audit-log.entity';
 import { AuditLogInterceptor } from '../audit/interceptors/audit-log.interceptor';
@@ -53,7 +55,8 @@ export class PaymentController {
   constructor(private readonly paymentService: PaymentService) {}
 
   @Post()
-  @UseGuards(MfaEnforcementGuard)
+  @UseGuards(MfaEnforcementGuard, CaptchaGuard)
+  @RequireCaptcha()
   @ApiOperation({ summary: 'Record a payment' })
   @ApiResponse({ status: 201, description: 'Payment recorded' })
   @ApiResponse({ status: 400, description: 'Validation error' })

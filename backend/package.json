@@ -17,7 +17,8 @@
     "test:cov": "jest --coverage --forceExit",
     "test:leaks": "jest --detectOpenHandles --forceExit",
     "test:mutation": "stryker run",
-    "test:mutation:fast": "stryker run --mutate src/common/utils/*.ts",
+    "test:mutation:fast": "stryker run --mutate 'src/common/utils/*.ts'",
+    "test:mutation:report": "node scripts/mutation-report.mjs",
     "test:contract": "jest --config ./test/jest-contract.json --forceExit",
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "DB_TYPE=postgres jest --config ./test/jest-e2e.json --runInBand",
@@ -28,7 +29,9 @@
     "perf:enhanced": "node scripts/performance-benchmark-enhanced.mjs",
     "perf:critical": "node scripts/critical-path-benchmark.mjs",
     "test:perf-critical": "node --test scripts/critical-path-benchmark.test.mjs",
+    "test:load-as-code": "node --test scripts/load-test-as-code.test.mjs",
     "perf:load": "node scripts/load-test.mjs",
+    "perf:load-as-code": "node scripts/load-test-as-code.mjs",
     "perf:comprehensive": "pnpm run test:e2e -- --testPathPattern=performance-comprehensive",
     "perf:local": "node scripts/load-test.mjs local --report-format=html",
     "perf:staging": "node scripts/load-test.mjs staging --report-format=html",
@@ -66,6 +69,7 @@
     "db:perf-report": "ts-node -r tsconfig-paths/register scripts/db-performance-report.ts",
     "db:backup": "./scripts/backup-db.sh",
     "db:restore": "./scripts/db-restore.sh",
+    "db:backup-verify": "bash ./scripts/backup-verification.sh",
     "seed:admin": "ts-node src/commands/index.ts admin",
     "seed:admin:prod": "NODE_ENV=production ts-node src/commands/index.ts admin --force",
     "seed:agent": "ts-node src/commands/index.ts agent",
@@ -131,6 +135,8 @@
     "multer": "^2.1.1",
     "nodemailer": "^8.0.1",
     "passport": "^0.7.0",
+    "passport-github2": "^0.1.12",
+    "passport-google-oauth20": "^2.0.0",
     "passport-jwt": "^4.0.1",
     "pdfkit": "^0.18.0",
     "pg": "^8.17.2",
@@ -161,7 +167,6 @@
     "@nestjs/testing": "^11.0.1",
     "@stryker-mutator/core": "^9.6.1",
     "@stryker-mutator/jest-runner": "^9.6.1",
-    "@stryker-mutator/typescript-checker": "^9.6.1",
     "@swc/cli": "^0.6.0",
     "@swc/core": "^1.10.7",
     "@types/csurf": "^1.11.5",
@@ -171,6 +176,8 @@
     "@types/jest-json-schema": "^6.1.5",
     "@types/node": "^22.10.7",
     "@types/nodemailer": "^7.0.11",
+    "@types/passport-github2": "^1.2.9",
+    "@types/passport-google-oauth20": "^2.0.17",
     "@types/passport-jwt": "^4.0.1",
     "@types/pdfkit": "^0.17.5",
     "@types/qrcode": "^1.5.5",
@@ -218,10 +225,36 @@
       "^passport$": "<rootDir>/test/mocks/nestjs-passport.ts"
     },
     "collectCoverageFrom": [
-      "**/*.(t|j)s"
+      "**/*.(t|j)s",
+      "!**/*.spec.ts",
+      "!**/*.module.ts",
+      "!**/*.interface.ts",
+      "!**/*.dto.ts",
+      "!**/*.entity.ts",
+      "!main.ts",
+      "!**/migrations/**",
+      "!**/seeds/**",
+      "!**/test/**",
+      "!**/database/data-source.ts"
     ],
     "coverageDirectory": "../coverage",
     "coverageProvider": "v8",
+    "coverageReporters": [
+      "text",
+      "text-summary",
+      "lcov",
+      "json",
+      "json-summary",
+      "html"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "branches": 80,
+        "functions": 80,
+        "lines": 80,
+        "statements": 80
+      }
+    },
     "testEnvironment": "node",
     "setupFiles": [
       "<rootDir>/../test/setup-env.ts"

@@ -27,7 +27,7 @@ export class AuditRetentionService {
       [AuditLevel.INFO]: 90,
       [AuditLevel.WARN]: 90,
       [AuditLevel.ERROR]: 180,
-      [AuditLevel.SECURITY]: 365,
+      [AuditLevel.SECURITY]: 730,
     };
 
     const configured = this.configService.get<string>(envKey);

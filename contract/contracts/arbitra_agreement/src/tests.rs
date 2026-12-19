@@ -1642,3 +1642,62 @@ fn test_renewal_proposal_data_structures() {
     assert!(!renewal.tenant_accepted);
     assert!(renewal.activation_date.is_none());
 }
+
+#[test]
+fn test_gas_estimates_are_recorded_once_per_operation() {
+    let env = Env::default();
+    let client = create_contract(&env);
+
+    // Expected values match the table in docs/performance/GAS-ESTIMATION.md.
+    let expected = [
+        (
+            OperationType::CreateAgreement,
+            "create_agreement",
+            32_000u64,
+        ),
+        (
+            OperationType::MakePayment,
+            "make_payment_with_token",
+            59_000u64,
+        ),
+        (
+            OperationType::ReleaseEscrow,
+            "release_escrow_with_token",
+            41_000u64,
+        ),
+        (OperationType::ResolveDispute, "resolve_dispute", 46_000u64),
+        (
+            OperationType::ProposeExtension,
+            "propose_extension",
+            31_000u64,
+        ),
+    ];
+
+    // Nothing is reported until an estimate has been requested.
+    assert_eq!(client.get_gas_metrics().len(), 0);
+
+    // Estimating twice must overwrite the stored metric, not duplicate it.
+    for (operation, _, cost) in expected.iter() {
+        assert_eq!(client.estimate_gas_cost(operation), *cost);
+        assert_eq!(client.estimate_gas_cost(operation), *cost);
+    }
+
+    let metrics = client.get_gas_metrics();
+    assert_eq!(metrics.len(), expected.len() as u32);
+
+    for (i, (operation, name, cost)) in expected.iter().enumerate() {
+        let metric = metrics.get(i as u32).unwrap();
+        assert_eq!(metric.operation, String::from_str(&env, name));
+        assert_eq!(metric.average_gas, *cost);
+        assert!(metric.min_gas < metric.average_gas);
+        assert!(metric.max_gas > metric.average_gas);
+
+        // The stored potential must agree with the published suggestion.
+        let suggestion = client.optimize_operation(operation);
+        assert_eq!(suggestion.operation, metric.operation);
+        assert_eq!(
+            suggestion.estimated_savings_percent,
+            metric.optimization_potential
+        );
+    }
+}

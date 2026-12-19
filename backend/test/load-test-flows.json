@@ -1,0 +1,35 @@
+{
+  "concurrencyTiers": [100, 500, 1000],
+  "defaultDurationSec": 30,
+  "regressionThresholdPercent": 10,
+  "flows": [
+    {
+      "name": "browse_and_search",
+      "description": "A tenant browses the health of the service, lists properties, searches, then checks their profile.",
+      "steps": [
+        { "method": "GET", "path": "/health", "thinkTimeMs": 500 },
+        { "method": "GET", "path": "/api/properties", "thinkTimeMs": 2000, "requiresAuth": true },
+        {
+          "method": "GET",
+          "path": "/api/properties/search?city=Lagos&minPrice=100000&maxPrice=500000",
+          "thinkTimeMs": 1500,
+          "requiresAuth": true
+        },
+        { "method": "GET", "path": "/api/users/profile", "thinkTimeMs": 1000, "requiresAuth": true }
+      ]
+    },
+    {
+      "name": "auth_and_payments",
+      "description": "A user logs in, checks payment history, think between each step.",
+      "steps": [
+        {
+          "method": "POST",
+          "path": "/api/auth/login",
+          "thinkTimeMs": 800,
+          "payload": { "email": "loadtest@example.com", "password": "LoadTest123!" }
+        },
+        { "method": "GET", "path": "/api/payments", "thinkTimeMs": 2000, "requiresAuth": true }
+      ]
+    }
+  ]
+}

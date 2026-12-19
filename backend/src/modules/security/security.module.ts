@@ -17,12 +17,15 @@ import { Permission } from './entities/permission.entity';
 import { AuditLog } from '../audit/entities/audit-log.entity';
 import { DatabaseEncryptionKeyService } from './database-encryption-key.service';
 import { PiiClassificationService } from './pii-classification.service';
+import { SecretsRotationService } from './secrets-rotation.service';
 import { AuditModule } from '../audit/audit.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
   imports: [
     ConfigModule,
     AuditModule,
+    NotificationsModule,
     TypeOrmModule.forFeature([
       SecurityEvent,
       ThreatEvent,
@@ -42,6 +45,7 @@ import { AuditModule } from '../audit/audit.module';
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
     PiiClassificationService,
+    SecretsRotationService,
     PermissionsGuard,
   ],
   exports: [
@@ -54,6 +58,7 @@ import { AuditModule } from '../audit/audit.module';
     BlockchainAuditService,
     DatabaseEncryptionKeyService,
     PiiClassificationService,
+    SecretsRotationService,
     PermissionsGuard,
   ],
 })

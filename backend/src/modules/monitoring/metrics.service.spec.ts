@@ -99,4 +99,18 @@ describe('MetricsService', () => {
       ).not.toThrow();
     });
   });
+
+  describe('Deprecated API usage metrics', () => {
+    it('recordDeprecatedApiUsage does not throw', () => {
+      expect(() =>
+        service.recordDeprecatedApiUsage('v2', '/api/v2/users', 'GET'),
+      ).not.toThrow();
+    });
+
+    it('getMetrics includes deprecated_api_requests_total after recording usage', async () => {
+      service.recordDeprecatedApiUsage('v2', '/api/v2/users', 'GET');
+      const metrics = await service.getMetrics();
+      expect(metrics).toContain('deprecated_api_requests_total');
+    });
+  });
 });

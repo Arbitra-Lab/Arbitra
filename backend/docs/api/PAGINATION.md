@@ -95,3 +95,30 @@ Cursors are **opaque** base64-encoded strings — clients must not construct the
 | Admin tables, search results           | Offset — users need to jump to specific pages      |
 | Audit logs, transaction history, feeds | Cursor — append-only, no page-jumping needed       |
 | Real-time dashboards                   | Cursor with `direction: backward` for newest-first |
+
+---
+
+## Property Listings and Infinite Scroll
+
+`GET /api/properties` differs from the standard offset shape above:
+
+| Aspect          | Behaviour                                     |
+| --------------- | --------------------------------------------- |
+| Default `limit` | 10 (maximum 100)                              |
+| `meta`          | `total`, `page`, `limit` only                 |
+| Sorting         | `sortBy` and `sortOrder`, not `sort`          |
+| Total count     | Exact, computed with `getManyAndCount()`      |
+| Caching         | Published listings without `ownerId` are cached |
+
+A client that appends pages can derive whether more remain:
+
+```typescript
+const hasMore = meta.page * meta.limit < meta.total;
+```
+
+Offset pages are not stable while listings change. If a listing is published
+between two requests, a newest-first client can receive an item twice; if one is
+removed, it can miss an item. De-duplicate by `id` when appending pages.
+
+Each uncached page request counts all matching rows. Estimated totals and
+pre-computed page boundaries are not implemented.
