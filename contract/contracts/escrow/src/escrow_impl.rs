@@ -4,12 +4,14 @@ use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, En
 
 use crate::access::AccessControl;
 use crate::auth_matrix;
+use crate::contract_ref;
 use crate::dispute::DisputeHandler;
 use crate::errors::EscrowError;
 use crate::event_index;
 use crate::events;
 use crate::rate_limit;
 use crate::storage::EscrowStorage;
+use crate::time_lock;
 use crate::types::{Escrow, EscrowStatus, ReleaseApproval, ReleaseRecord, TimeoutConfig};
 use crate::upgrade;
 
@@ -1337,5 +1339,178 @@ impl EscrowContract {
         let escrow =
             EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
         Ok(auth_matrix::AuthMatrix::is_eligible(&env, &escrow, &op, &signer))
+    }
+
+    // ── Cross-Contract Reference API (Issue #598) ──────────────────────────────
+
+    /// Register a versioned reference to another contract (system admin only).
+    pub fn register_contract_ref(
+        env: Env,
+        caller: Address,
+        contract_id: Address,
+        label: soroban_sdk::String,
+        min_version: u32,
+        max_version: u32,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::register_ref(&env, contract_id, label, min_version, max_version)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Update an existing contract reference (system admin only).
+    pub fn update_contract_ref(
+        env: Env,
+        caller: Address,
+        contract_id: Address,
+        label: soroban_sdk::String,
+        min_version: u32,
+        max_version: u32,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::update_ref(&env, contract_id, label, min_version, max_version)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Remove a contract reference (system admin only).
+    pub fn remove_contract_ref(
+        env: Env,
+        caller: Address,
+        label: soroban_sdk::String,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::remove_ref(&env, &label)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Retrieve a stored contract reference.
+    pub fn get_contract_ref(
+        env: Env,
+        label: soroban_sdk::String,
+    ) -> Result<contract_ref::ContractRef, EscrowError> {
+        contract_ref::ContractRegistry::get_ref(&env, &label)
+            .map_err(|_| EscrowError::EscrowNotFound)
+    }
+
+    /// List all registered contract reference labels.
+    pub fn list_contract_refs(env: Env) -> soroban_sdk::Vec<soroban_sdk::String> {
+        contract_ref::ContractRegistry::list_refs(&env)
+    }
+
+    /// Validate a contract reference: call `contract_version()` on the target
+    /// and confirm the reported version is within the stored range.
+    pub fn validate_contract_ref(
+        env: Env,
+        label: soroban_sdk::String,
+    ) -> Result<u32, EscrowError> {
+        contract_ref::ContractRegistry::validate_ref(&env, &label)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    // ── Time-Lock API (Issue #596) ─────────────────────────────────────────────
+
+    /// Attach a time lock to an escrow (system admin or arbiter only).
+    ///
+    /// All state-changing operations on this escrow will fail once
+    /// `ledger.timestamp() >= deadline`.
+    pub fn set_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+        deadline: u64,
+    ) -> Result<(), EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        let is_admin = AccessControl::is_system_admin(&env, &caller).is_ok();
+        let is_arbiter = AccessControl::is_arbiter(&escrow, &caller).is_ok();
+        if !is_admin && !is_arbiter {
+            return Err(EscrowError::NotAuthorized);
+        }
+        caller.require_auth();
+        time_lock::TimeLockManager::set_lock(&env, escrow_id, deadline)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Replace the deadline of an existing time lock (system admin only).
+    pub fn update_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+        deadline: u64,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::update_lock(&env, &escrow_id, deadline)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Remove a time lock (system admin only).
+    pub fn remove_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::remove_lock(&env, &escrow_id)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Read the time lock for an escrow.
+    pub fn get_time_lock(
+        env: Env,
+        escrow_id: BytesN<32>,
+    ) -> Result<time_lock::TimeLock, EscrowError> {
+        time_lock::TimeLockManager::get_lock(&env, &escrow_id)
+            .map_err(|_| EscrowError::EscrowNotFound)
+    }
+
+    /// Return `true` if the time lock for `escrow_id` has expired.
+    pub fn is_time_lock_expired(env: Env, escrow_id: BytesN<32>) -> bool {
+        time_lock::TimeLockManager::is_expired(&env, &escrow_id)
+    }
+
+    /// Propose a mutual deadline extension.
+    ///
+    /// Either depositor or beneficiary may propose a new (later) deadline.
+    /// The other party must call `confirm_time_lock_extension` to apply it.
+    pub fn request_time_lock_extension(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+        new_deadline: u64,
+    ) -> Result<(), EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::request_extension(
+            &env,
+            &escrow_id,
+            &caller,
+            &escrow.depositor,
+            &escrow.beneficiary,
+            new_deadline,
+        )
+        .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Confirm a pending deadline extension (must be called by the other party).
+    ///
+    /// Returns the new deadline on success.
+    pub fn confirm_time_lock_extension(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+    ) -> Result<u64, EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::confirm_extension(
+            &env,
+            &escrow_id,
+            &caller,
+            &escrow.depositor,
+            &escrow.beneficiary,
+        )
+        .map_err(|_| EscrowError::InvalidState)
     }
 }
