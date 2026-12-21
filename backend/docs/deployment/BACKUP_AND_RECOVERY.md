@@ -131,12 +131,13 @@ Compliance retention:
 Kubernetes CronJob: `backend/k8s/backup-cronjob.yaml` runs daily at 02:00 UTC.
 
 - Creates `pg_dump | gzip` backup.
-- Uploads to primary S3 bucket (`BACKUP_S3_BUCKET`).
+- Encrypts it (AES-256-CBC, `BACKUP_ENCRYPTION_KEY_BASE64` from a KMS/Vault-backed secret) before it leaves the pod (#634).
+- Uploads to primary S3 bucket (`BACKUP_S3_BUCKET`), with `BACKUP_KMS_KEY_ID` optionally routing the S3-side encryption through a customer-managed KMS key instead of S3's own AES256-managed keys.
 - Replicates to separate-region bucket (`BACKUP_REPLICA_S3_BUCKET`, `BACKUP_REPLICA_REGION`).
 - Prunes backups older than 30 days in both buckets.
-- Requires `DATABASE_URL`, AWS credentials, and backup bucket config in `arbitra-backend-secrets` / `arbitra-backend-config`.
+- Requires `DATABASE_URL`, AWS credentials, `BACKUP_ENCRYPTION_KEY_BASE64`, and backup bucket config in `arbitra-backend-secrets` / `arbitra-backend-config`.
 
-Manual/operator script equivalent: `backend/scripts/backup-db.sh` supports `BACKUP_REPLICA_S3_BUCKET` and `BACKUP_REPLICA_REGION`.
+Manual/operator script equivalent: `backend/scripts/backup-db.sh` supports `BACKUP_REPLICA_S3_BUCKET`, `BACKUP_REPLICA_REGION`, `BACKUP_ENCRYPTION_KEY_BASE64`, and `BACKUP_KMS_KEY_ID` — see `docs/encryption.md` for the full list.
 
 ### 3.2 Continuous WAL Archiving
 
