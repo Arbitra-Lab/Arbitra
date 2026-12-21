@@ -7,10 +7,12 @@
 //! Supports dispute resolution with arbiter involvement.
 
 pub mod access;
+pub mod auth_matrix;
 pub mod case;
 pub mod dispute;
 pub mod errors;
 pub mod escrow_impl;
+pub mod event_index;
 pub mod events;
 pub mod rate_limit;
 pub mod storage;
@@ -21,6 +23,12 @@ pub mod upgrade;
 mod tests;
 
 #[cfg(test)]
+mod tests_auth_matrix;
+
+#[cfg(test)]
+mod tests_event_index;
+
+#[cfg(test)]
 mod tests_rate_limit;
 
 #[cfg(test)]
@@ -28,9 +36,11 @@ mod tests_rbac;
 
 // Re-export public APIs
 pub use access::AccessControl;
+pub use auth_matrix::{AuthMatrix, Operation, QuorumRule, Role};
 pub use case::{Case, CaseStatus};
 pub use dispute::DisputeHandler;
 pub use errors::EscrowError;
 pub use escrow_impl::EscrowContract;
+pub use event_index::{EventIndex, EventRecord, EventType, IndexKey};
 pub use storage::EscrowStorage;
 pub use types::{DataKey, Escrow, EscrowStatus, ReleaseApproval, TimeoutConfig};

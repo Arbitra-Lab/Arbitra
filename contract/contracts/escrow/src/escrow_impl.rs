@@ -3,8 +3,10 @@
 use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, String};
 
 use crate::access::AccessControl;
+use crate::auth_matrix;
 use crate::dispute::DisputeHandler;
 use crate::errors::EscrowError;
+use crate::event_index;
 use crate::events;
 use crate::rate_limit;
 use crate::storage::EscrowStorage;
@@ -1191,5 +1193,149 @@ impl EscrowContract {
         proposal_id: String,
     ) -> Result<upgrade::UpgradeProposal, EscrowError> {
         upgrade::get_upgrade_proposal(&env, proposal_id)
+    }
+
+    // ── Event Index Query API (PR #595) ────────────────────────────────────────
+
+    /// Return all indexed event records for a given user address.
+    ///
+    /// Uses the per-user inverted index with a bloom-filter fast-path.
+    /// O(1) storage read + O(matches) iterate; returns empty Vec when the
+    /// bloom filter reports definite absence.
+    pub fn query_events_by_user(
+        env: Env,
+        user: Address,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_user(&env, &user)
+    }
+
+    /// Return all indexed event records for a given escrow id.
+    pub fn query_events_by_escrow(
+        env: Env,
+        escrow_id: BytesN<32>,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_escrow(&env, &escrow_id)
+    }
+
+    /// Return all indexed event records of a given event type.
+    pub fn query_events_by_type(
+        env: Env,
+        event_type: event_index::EventType,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_type(&env, &event_type)
+    }
+
+    /// Return all indexed event records with timestamps in `[start_ts, end_ts]`.
+    ///
+    /// Linear scan of the global chronological list; exits early once
+    /// `record.timestamp > end_ts`.
+    pub fn query_events_by_timestamp(
+        env: Env,
+        start_ts: u64,
+        end_ts: u64,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_timestamp_range(&env, start_ts, end_ts)
+    }
+
+    /// Bloom-filter membership check: has `user` ever appeared in an event?
+    ///
+    /// Returns `false` if definitely absent, `true` if probably present.
+    /// O(1) — single storage read.
+    pub fn bloom_has_user(env: Env, user: Address) -> bool {
+        event_index::EventIndex::bloom_has_user(&env, &user)
+    }
+
+    /// Bloom-filter membership check: has `escrow_id` ever appeared in an event?
+    pub fn bloom_has_escrow(env: Env, escrow_id: BytesN<32>) -> bool {
+        event_index::EventIndex::bloom_has_escrow(&env, &escrow_id)
+    }
+
+    // ── Authorization Matrix API (PR #597) ────────────────────────────────────
+
+    /// Override the quorum rule for an operation (system admin only).
+    ///
+    /// `required` must be in `[1, eligible.len()]`.
+    ///
+    /// # Errors
+    /// - `NotAuthorized` if `caller` is not the system admin.
+    /// - `InvalidState` if the rule is degenerate (`required == 0` or
+    ///   `required > eligible.len()`).
+    pub fn set_operation_quorum(
+        env: Env,
+        caller: Address,
+        op: auth_matrix::Operation,
+        rule: auth_matrix::QuorumRule,
+    ) -> Result<(), EscrowError> {
+        // Only the system admin may change quorum rules.
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        auth_matrix::AuthMatrix::set_quorum(&env, op, rule)
+    }
+
+    /// Retrieve the active quorum rule for an operation.
+    ///
+    /// Returns the admin-set override if one exists, otherwise the built-in
+    /// default for that operation.
+    pub fn get_operation_quorum(
+        env: Env,
+        op: auth_matrix::Operation,
+    ) -> auth_matrix::QuorumRule {
+        auth_matrix::AuthMatrix::get_quorum(&env, &op)
+    }
+
+    /// Record a matrix-based signature for an operation on an escrow.
+    ///
+    /// Validates the caller's role against the active quorum rule, guards
+    /// against duplicates, and returns `true` once quorum is reached.
+    ///
+    /// **Callers must be a party to the specified escrow.**
+    ///
+    /// # Errors
+    /// - `EscrowNotFound` if escrow does not exist.
+    /// - `NotAuthorized` if signer is not a party or not eligible for the op.
+    /// - `AlreadySigned` if signer has already recorded a signature for this
+    ///   (escrow, operation) pair.
+    pub fn matrix_sign(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+        op: auth_matrix::Operation,
+    ) -> Result<bool, EscrowError> {
+        let escrow =
+            EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        auth_matrix::AuthMatrix::record_signature(&env, &escrow, op, &caller)
+    }
+
+    /// Return the current signature count for `(escrow_id, op)`.
+    pub fn matrix_sig_count(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+    ) -> u32 {
+        auth_matrix::AuthMatrix::signature_count(&env, &escrow_id, &op)
+    }
+
+    /// Return `true` if `signer` has already recorded a signature for
+    /// `(escrow_id, op)`.
+    pub fn matrix_has_signed(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+        signer: Address,
+    ) -> bool {
+        auth_matrix::AuthMatrix::has_signed(&env, &escrow_id, &op, &signer)
+    }
+
+    /// Return `true` if `signer` is eligible to sign `op` for `escrow_id`.
+    pub fn matrix_is_eligible(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+        signer: Address,
+    ) -> Result<bool, EscrowError> {
+        let escrow =
+            EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        Ok(auth_matrix::AuthMatrix::is_eligible(&env, &escrow, &op, &signer))
     }
 }
