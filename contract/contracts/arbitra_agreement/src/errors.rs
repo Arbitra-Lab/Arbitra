@@ -66,6 +66,20 @@ pub enum AgreementError {
     ProposalExpired = 1103,
     InsufficientApprovals = 1104,
     AlreadyApproved = 1105,
+
+    // State migration errors (using range 1200-1211)
+    MigrationNotFound = 1200,
+    MigrationAlreadyExists = 1201,
+    MigrationAlreadyCompleted = 1202,
+    MigrationInvalidVersion = 1203,
+    MigrationValidationFailed = 1204,
+    MigrationSnapshotMissing = 1205,
+    MigrationAlreadyRolledBack = 1206,
+    MigrationChecksumMismatch = 1207,
+    MigrationInProgress = 1208,
+    MigrationInvalidState = 1209,
+    MigrationBatchEmpty = 1210,
+    MigrationSchemaMismatch = 1211,
 }
 
 impl AgreementError {
@@ -155,6 +169,39 @@ impl AgreementError {
                 "Insufficient approvals to execute this proposal."
             }
             AgreementError::AlreadyApproved => "You have already approved this proposal.",
+
+            AgreementError::MigrationNotFound => "The specified migration plan was not found.",
+            AgreementError::MigrationAlreadyExists => "A migration with this ID already exists.",
+            AgreementError::MigrationAlreadyCompleted => {
+                "This migration has already been completed."
+            }
+            AgreementError::MigrationInvalidVersion => {
+                "Invalid schema version transition requested for migration."
+            }
+            AgreementError::MigrationValidationFailed => {
+                "Post-migration state validation failed."
+            }
+            AgreementError::MigrationSnapshotMissing => {
+                "A pre-migration snapshot is required before transforming or rolling back state."
+            }
+            AgreementError::MigrationAlreadyRolledBack => {
+                "This migration has already been rolled back."
+            }
+            AgreementError::MigrationChecksumMismatch => {
+                "State checksum verification failed during migration or rollback."
+            }
+            AgreementError::MigrationInProgress => {
+                "Another migration is currently active and must finish or roll back first."
+            }
+            AgreementError::MigrationInvalidState => {
+                "The migration is not in a valid state for this operation."
+            }
+            AgreementError::MigrationBatchEmpty => {
+                "Migration batch cannot be empty and batch size must be positive."
+            }
+            AgreementError::MigrationSchemaMismatch => {
+                "Record schema version or batch length does not match the migration plan."
+            }
         };
         String::from_str(env, msg)
     }

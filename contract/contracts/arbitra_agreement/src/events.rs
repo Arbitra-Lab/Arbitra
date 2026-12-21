@@ -729,3 +729,181 @@ pub(crate) fn upgrade_approved(env: &Env, proposal_id: String, approvals: u32) {
 pub(crate) fn upgrade_executed(env: &Env, proposal_id: String) {
     UpgradeExecuted { proposal_id }.publish(env);
 }
+
+// ─── State Migration Events ──────────────────────────────────────────────────
+
+#[contractevent(topics = ["migration_planned"])]
+pub struct MigrationPlanned {
+    #[topic]
+    pub migration_id: u64,
+    pub from_version: u32,
+    pub to_version: u32,
+    pub auto_rollback: bool,
+}
+
+#[contractevent(topics = ["migration_snapshot"])]
+pub struct MigrationSnapshotCreated {
+    #[topic]
+    pub migration_id: u64,
+    pub entry_count: u32,
+    pub schema_version: u32,
+}
+
+#[contractevent(topics = ["migration_batch"])]
+pub struct MigrationBatchProcessed {
+    #[topic]
+    pub migration_id: u64,
+    pub processed: u32,
+    pub skipped: u32,
+    pub offset: u32,
+}
+
+#[contractevent(topics = ["migration_validated"])]
+pub struct MigrationValidated {
+    #[topic]
+    pub migration_id: u64,
+    pub passed: bool,
+    pub total_checks: u32,
+    pub failed_checks: u32,
+}
+
+#[contractevent(topics = ["migration_completed"])]
+pub struct MigrationCompleted {
+    #[topic]
+    pub migration_id: u64,
+    pub from_version: u32,
+    pub to_version: u32,
+    pub records_migrated: u32,
+}
+
+#[contractevent(topics = ["migration_failed"])]
+pub struct MigrationFailed {
+    #[topic]
+    pub migration_id: u64,
+    pub reason: String,
+}
+
+#[contractevent(topics = ["migration_rollback"])]
+pub struct MigrationRolledBack {
+    #[topic]
+    pub migration_id: u64,
+    pub restored_version: u32,
+    pub entries_restored: u32,
+    pub reason: String,
+}
+
+#[contractevent(topics = ["schema_version"])]
+pub struct SchemaVersionUpdated {
+    pub old_version: u32,
+    pub new_version: u32,
+}
+
+pub(crate) fn migration_planned(
+    env: &Env,
+    migration_id: u64,
+    from_version: u32,
+    to_version: u32,
+    auto_rollback: bool,
+) {
+    MigrationPlanned {
+        migration_id,
+        from_version,
+        to_version,
+        auto_rollback,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_snapshot_created(
+    env: &Env,
+    migration_id: u64,
+    entry_count: u32,
+    schema_version: u32,
+) {
+    MigrationSnapshotCreated {
+        migration_id,
+        entry_count,
+        schema_version,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_batch_processed(
+    env: &Env,
+    migration_id: u64,
+    processed: u32,
+    skipped: u32,
+    offset: u32,
+) {
+    MigrationBatchProcessed {
+        migration_id,
+        processed,
+        skipped,
+        offset,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_validated(
+    env: &Env,
+    migration_id: u64,
+    passed: bool,
+    total_checks: u32,
+    failed_checks: u32,
+) {
+    MigrationValidated {
+        migration_id,
+        passed,
+        total_checks,
+        failed_checks,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_completed(
+    env: &Env,
+    migration_id: u64,
+    from_version: u32,
+    to_version: u32,
+    records_migrated: u32,
+) {
+    MigrationCompleted {
+        migration_id,
+        from_version,
+        to_version,
+        records_migrated,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_failed(env: &Env, migration_id: u64, reason: String) {
+    MigrationFailed {
+        migration_id,
+        reason,
+    }
+    .publish(env);
+}
+
+pub(crate) fn migration_rolled_back(
+    env: &Env,
+    migration_id: u64,
+    restored_version: u32,
+    entries_restored: u32,
+    reason: String,
+) {
+    MigrationRolledBack {
+        migration_id,
+        restored_version,
+        entries_restored,
+        reason,
+    }
+    .publish(env);
+}
+
+pub(crate) fn schema_version_updated(env: &Env, old_version: u32, new_version: u32) {
+    SchemaVersionUpdated {
+        old_version,
+        new_version,
+    }
+    .publish(env);
+}
