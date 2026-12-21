@@ -1,0 +1,90 @@
+groups:
+  # Capacity planning (#658): current utilization and 7-day-ahead linear
+  # forecast against each resource's real ceiling, over the 90d retention
+  # configured in docker-compose.monitoring.yml.
+  - name: capacity-planning-recording
+    interval: 1m
+    rules:
+      - record: capacity:cpu:utilization_ratio
+        expr: rate(process_cpu_seconds_total[5m])
+
+      - record: capacity:cpu:forecast_7d
+        expr: predict_linear(process_cpu_seconds_total[6h], 7 * 24 * 3600) - process_cpu_seconds_total
+
+      - record: capacity:memory:utilization_bytes
+        expr: process_resident_memory_bytes
+
+      - record: capacity:memory:forecast_7d_bytes
+        expr: predict_linear(process_resident_memory_bytes[6h], 7 * 24 * 3600)
+
+      # Ceiling matches the existing OutOfMemory alert's 1.5GB threshold (alerts.yml).
+      - record: capacity:memory:forecast_7d_ratio
+        expr: capacity:memory:forecast_7d_bytes / (1.5 * 1024 * 1024 * 1024)
+
+      - record: capacity:disk:utilization_ratio
+        expr: 1 - (node_filesystem_avail_bytes / node_filesystem_size_bytes)
+
+      - record: capacity:disk:forecast_7d_avail_bytes
+        expr: predict_linear(node_filesystem_avail_bytes[6h], 7 * 24 * 3600)
+
+      - record: capacity:disk:forecast_7d_ratio
+        expr: 1 - (capacity:disk:forecast_7d_avail_bytes / node_filesystem_size_bytes)
+
+      - record: capacity:db_connections:utilization_ratio
+        expr: db_pool_active_connections / db_pool_max_connections
+
+      - record: capacity:db_connections:forecast_7d_active
+        expr: predict_linear(db_pool_active_connections[6h], 7 * 24 * 3600)
+
+      - record: capacity:db_connections:forecast_7d_ratio
+        expr: capacity:db_connections:forecast_7d_active / db_pool_max_connections
+
+  - name: capacity-planning-alerts
+    rules:
+      - alert: CapacityForecastCPU80Percent
+        expr: capacity:cpu:forecast_7d > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          component: capacity-planning
+        annotations:
+          summary: 'CPU usage projected to exceed 80% within 7 days'
+          description: 'Projected CPU usage in 7 days: {{ $value | humanizePercentage }}. Trend-based forecast from predict_linear over the last 6h.'
+          scaling_recommendation: 'Add backend worker replicas or increase CPU limits/requests before the projected threshold is reached.'
+          runbook_url: 'https://wiki.arbitra.app/runbooks/capacity-planning'
+
+      - alert: CapacityForecastMemory80Percent
+        expr: capacity:memory:forecast_7d_ratio > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          component: capacity-planning
+        annotations:
+          summary: 'Memory usage projected to exceed 80% of the 1.5GB ceiling within 7 days'
+          description: 'Projected memory usage in 7 days: {{ $value | humanizePercentage }} of ceiling.'
+          scaling_recommendation: 'Raise the memory limit/ceiling or investigate for a leak before scaling vertically.'
+          runbook_url: 'https://wiki.arbitra.app/runbooks/capacity-planning'
+
+      - alert: CapacityForecastDisk80Percent
+        expr: capacity:disk:forecast_7d_ratio > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          component: capacity-planning
+        annotations:
+          summary: 'Disk usage projected to exceed 80% within 7 days'
+          description: 'Projected disk usage in 7 days: {{ $value | humanizePercentage }}.'
+          scaling_recommendation: 'Provision additional disk, or trigger log/backup retention cleanup, before the projected threshold is reached.'
+          runbook_url: 'https://wiki.arbitra.app/runbooks/capacity-planning'
+
+      - alert: CapacityForecastDBConnections80Percent
+        expr: capacity:db_connections:forecast_7d_ratio > 0.8
+        for: 30m
+        labels:
+          severity: warning
+          component: capacity-planning
+        annotations:
+          summary: 'DB connection pool usage projected to exceed 80% within 7 days'
+          description: 'Projected DB pool utilization in 7 days: {{ $value | humanizePercentage }}.'
+          scaling_recommendation: 'Raise db_pool_max_connections, add read replicas, or audit for connection leaks before the projected threshold is reached.'
+          runbook_url: 'https://wiki.arbitra.app/runbooks/capacity-planning'
