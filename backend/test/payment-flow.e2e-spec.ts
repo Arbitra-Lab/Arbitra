@@ -183,6 +183,8 @@ describe('Payment ledger — end-to-end (capture, partial refunds, full exhausti
       fakeDataSource as any,
       fraudHooks as any,
       ledgerService,
+      { emit: jest.fn() } as any,
+      {} as any,
     );
   });
 

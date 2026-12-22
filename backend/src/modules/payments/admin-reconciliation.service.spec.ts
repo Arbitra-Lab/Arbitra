@@ -33,6 +33,8 @@ describe('PaymentService admin reconciliation', () => {
       {} as any,
       {} as any,
       {} as any,
+      { emit: jest.fn() } as any,
+      {} as any,
     );
 
     const row = await service.markTransactionReconciled(

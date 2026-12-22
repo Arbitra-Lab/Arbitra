@@ -25,6 +25,7 @@ import { IdempotencyService } from '../../common/idempotency';
 import { FraudHooksService } from '../fraud/fraud-hooks.service';
 import { LedgerService } from './ledger.service';
 import { FeeService } from '../fees/fee.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 const mockPaymentRepository = () => ({
   findOne: jest.fn(),
@@ -182,6 +183,10 @@ describe('PaymentService', () => {
         {
           provide: FeeService,
           useValue: mockFeeService,
+        },
+        {
+          provide: EventEmitter2,
+          useValue: { emit: jest.fn() },
         },
       ],
     }).compile();
