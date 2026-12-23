@@ -1,15 +1,21 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
+import { BookOpenCheck, CheckCircle2 } from 'lucide-react';
 import { BaseModal } from './BaseModal';
 import { notify } from '@/components/ui';
-import type { AgreementSigningData } from './types';
+import { AgreementReviewDrawer } from '@/components/agreements/AgreementReviewDrawer';
+import type { AgreementSigningData, AgreementViewData } from './types';
 
 interface AgreementSigningModalProps {
   isOpen: boolean;
   onClose: () => void;
   agreementId?: string;
   signerName?: string;
+  /** Full agreement PDF the signer must read before signing. */
+  pdfUrl?: string;
+  /** Agreement terms, shown as text when there is no PDF. */
+  agreement?: AgreementViewData | null;
   onSubmit?: (data: AgreementSigningData) => Promise<void>;
 }
 
@@ -18,6 +24,8 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
   onClose,
   agreementId = '',
   signerName = '',
+  pdfUrl,
+  agreement,
   onSubmit,
 }) => {
   const [form, setForm] = useState<AgreementSigningData>({
@@ -28,6 +36,8 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
   });
   const [error, setError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isReviewOpen, setIsReviewOpen] = useState(false);
+  const [hasReviewed, setHasReviewed] = useState(false);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -38,9 +48,21 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
       acceptedTerms: false,
     });
     setError('');
-  }, [agreementId, isOpen, signerName]);
+    setIsReviewOpen(false);
+    setHasReviewed(false);
+  }, [agreementId, isOpen, signerName, pdfUrl]);
+
+  const handleReviewed = useCallback(() => {
+    setHasReviewed(true);
+    setError('');
+  }, []);
+
+  const closeReview = useCallback(() => setIsReviewOpen(false), []);
 
   const validate = () => {
+    if (!hasReviewed) {
+      return 'Review the full agreement before signing';
+    }
     if (!form.signerName.trim()) return 'Signer name is required';
     if (!form.signature.trim() || form.signature.trim().length < 3) {
       return 'Please provide a valid e-signature';
@@ -96,7 +118,7 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
           <button
             type="button"
             onClick={handleSign}
-            disabled={isSubmitting}
+            disabled={isSubmitting || !hasReviewed || !form.acceptedTerms}
             className="rounded-xl bg-brand-blue px-4 py-2 text-sm font-semibold text-white hover:bg-brand-blue-dark disabled:opacity-60"
           >
             {isSubmitting ? 'Signing...' : 'Sign Agreement'}
@@ -105,6 +127,27 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
       }
     >
       <div className="space-y-4">
+        <div className="flex flex-col gap-3 rounded-xl border border-neutral-200 bg-neutral-50 p-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm text-neutral-700">
+            {hasReviewed ? (
+              <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+                <CheckCircle2 size={16} />
+                Full agreement reviewed
+              </span>
+            ) : (
+              'Read the full agreement to the end before you can sign.'
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => setIsReviewOpen(true)}
+            className="inline-flex items-center justify-center gap-2 rounded-xl border border-brand-blue px-4 py-2 text-sm font-semibold text-brand-blue hover:bg-brand-blue/5"
+          >
+            <BookOpenCheck size={16} />
+            {hasReviewed ? 'Review again' : 'Review Full Agreement'}
+          </button>
+        </div>
+
         <div>
           <label className="mb-1 block text-sm font-semibold text-neutral-700">
             Signer name *
@@ -127,25 +170,36 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
             onChange={(e) =>
               setForm((prev) => ({ ...prev, signature: e.target.value }))
             }
-            placeholder="Type your full name as signature"
-            className="w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue"
+            placeholder={
+              hasReviewed
+                ? 'Type your full name as signature'
+                : 'Review the full agreement first'
+            }
+            disabled={!hasReviewed}
+            className="w-full rounded-xl border border-neutral-200 px-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-brand-blue disabled:cursor-not-allowed disabled:bg-neutral-100"
           />
           <p className="mt-1 text-xs text-neutral-500">
             Typing your legal name acts as your electronic signature.
           </p>
         </div>
 
-        <label className="flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3">
+        <label
+          className={`flex items-start gap-2 rounded-xl border border-neutral-200 bg-neutral-50 p-3 ${
+            hasReviewed ? '' : 'cursor-not-allowed opacity-60'
+          }`}
+        >
           <input
             type="checkbox"
             checked={form.acceptedTerms}
+            disabled={!hasReviewed}
             onChange={(e) =>
               setForm((prev) => ({ ...prev, acceptedTerms: e.target.checked }))
             }
             className="mt-0.5 h-4 w-4 rounded border-neutral-300 text-brand-blue focus:ring-brand-blue"
           />
           <span className="text-sm text-neutral-700">
-            I confirm that I have read and accepted the agreement terms.
+            I agree. I confirm that I have read the full agreement and accept
+            its terms.
           </span>
         </label>
 
@@ -155,6 +209,15 @@ export const AgreementSigningModal: React.FC<AgreementSigningModalProps> = ({
           </p>
         )}
       </div>
+
+      <AgreementReviewDrawer
+        isOpen={isOpen && isReviewOpen}
+        onClose={closeReview}
+        onReviewed={handleReviewed}
+        pdfUrl={pdfUrl}
+        agreement={agreement}
+        agreementId={agreementId}
+      />
     </BaseModal>
   );
 };
