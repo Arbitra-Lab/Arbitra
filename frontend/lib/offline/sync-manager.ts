@@ -40,12 +40,74 @@ let syncListeners: Array<(result: SyncResult) => void> = [];
 
 // ─── Sync Logic ──────────────────────────────────────────────────────────────
 
+interface SyncItemResult {
+  success: boolean;
+  conflict: boolean;
+  serverVersion?: unknown;
+}
+
+function isConflictError(error: unknown): boolean {
+  return Boolean(
+    error &&
+      typeof error === 'object' &&
+      'status' in error &&
+      (error as { status?: unknown }).status === 409,
+  );
+}
+
+function readUpdatedAt(entity: unknown): number | null {
+  if (!entity || typeof entity !== 'object') return null;
+  const value = (entity as { updatedAt?: unknown }).updatedAt;
+  if (typeof value !== 'string' && typeof value !== 'number') return null;
+  const time = new Date(value).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/** Latest server copy of an entity, or null if it cannot be fetched. */
+async function fetchServerVersion(endpoint: string): Promise<unknown> {
+  try {
+    const response = await apiClient.get<unknown>(endpoint, { retries: 0 });
+    return response.data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * True when the server copy was changed after the user started editing
+ * offline (`baseVersion`), so sending the update would overwrite it.
+ */
+async function detectServerChange(
+  item: SyncQueueItem,
+  endpoint: string,
+): Promise<{ changed: boolean; serverVersion: unknown }> {
+  if (item.action !== 'update' || !item.baseVersion || item.force) {
+    return { changed: false, serverVersion: null };
+  }
+  const serverVersion = await fetchServerVersion(endpoint);
+  const serverTime = readUpdatedAt(serverVersion);
+  const baseTime = new Date(item.baseVersion).getTime();
+  return {
+    changed:
+      serverTime !== null && !Number.isNaN(baseTime) && serverTime > baseTime,
+    serverVersion,
+  };
+}
+
 async function processSyncItem(
   item: SyncQueueItem,
   maxRetries: number,
-): Promise<{ success: boolean; conflict: boolean }> {
+): Promise<SyncItemResult> {
+  const endpoint = getEndpointForEntity(item.entity, item.entityId);
   try {
-    const endpoint = getEndpointForEntity(item.entity, item.entityId);
+    const check = await detectServerChange(item, endpoint);
+    if (check.changed) {
+      return {
+        success: false,
+        conflict: true,
+        serverVersion: check.serverVersion,
+      };
+    }
 
     switch (item.action) {
       case 'create':
@@ -62,13 +124,10 @@ async function processSyncItem(
     return { success: true, conflict: false };
   } catch (error: unknown) {
     // Check if it's a conflict error (409)
-    if (
-      error &&
-      typeof error === 'object' &&
-      'status' in error &&
-      error.status === 409
-    ) {
-      return { success: false, conflict: true };
+    if (isConflictError(error)) {
+      const serverVersion =
+        item.action === 'create' ? null : await fetchServerVersion(endpoint);
+      return { success: false, conflict: true, serverVersion };
     }
 
     // Retry logic
@@ -145,8 +204,9 @@ export async function syncOfflineData(
             await addConflict({
               entity: item.entity,
               entityId: item.entityId,
+              action: item.action,
               localVersion: item.payload,
-              serverVersion: null, // Would need to fetch from server
+              serverVersion: result.serverVersion ?? null,
             });
             await removeSyncQueueItem(item.id);
             conflicts++;

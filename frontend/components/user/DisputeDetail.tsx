@@ -18,6 +18,8 @@ import { useOfflineStatus } from '@/lib/offline/hooks';
 import { format, formatDistanceToNow } from 'date-fns';
 import { useAuthStore } from '@/store/authStore';
 import { EvidenceGallery } from '@/components/common/EvidenceGallery';
+import { DisputeEscalationStatus } from '@/components/user/DisputeEscalationStatus';
+import { resolveDisputeEscalation } from '@/lib/dispute-escalation';
 
 interface DisputeDetailProps {
   disputeId: string;
@@ -194,6 +196,9 @@ export function DisputeDetail({
           </div>
         </div>
       </div>
+
+      {/* Escalation tier, countdown and next steps */}
+      <DisputeEscalationStatus escalation={resolveDisputeEscalation(dispute)} />
 
       {/* Timeline */}
       <div className="bg-white/5 backdrop-blur-sm border border-white/10 rounded-3xl p-6">

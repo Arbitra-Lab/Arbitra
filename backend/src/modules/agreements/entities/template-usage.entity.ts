@@ -19,10 +19,10 @@ export class TemplateUsage {
   @Column({ name: 'template_version', type: 'int', default: 1 })
   templateVersion: number;
 
-  @Column({ name: 'user_id', nullable: true })
+  @Column({ name: 'user_id', type: 'uuid', nullable: true })
   userId: string | null;
 
-  @Column({ name: 'agreement_id', nullable: true })
+  @Column({ name: 'agreement_id', type: 'uuid', nullable: true })
   agreementId: string | null;
 
   @CreateDateColumn({ name: 'created_at' })

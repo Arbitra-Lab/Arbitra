@@ -4,13 +4,45 @@
 
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useConflicts } from '@/lib/offline/hooks';
 import {
   resolveConflictWithStrategy,
   type ConflictResolutionStrategy,
 } from '@/lib/offline/conflict-resolver';
+import type { ConflictRecord } from '@/lib/offline/db';
 import { FiX, FiAlertTriangle } from 'react-icons/fi';
+
+function formatValue(value: unknown): string {
+  if (value === undefined || value === null || value === '') return '—';
+  if (typeof value === 'object') return JSON.stringify(value);
+  return String(value);
+}
+
+/** Fields whose local and server values differ. */
+function changedFields(
+  conflict: ConflictRecord,
+): Array<{ field: string; local: string; server: string }> {
+  const local = conflict.localVersion;
+  const server = conflict.serverVersion;
+  if (!local || typeof local !== 'object') return [];
+  const localRecord = local as Record<string, unknown>;
+  const serverRecord =
+    server && typeof server === 'object'
+      ? (server as Record<string, unknown>)
+      : {};
+  return Object.keys(localRecord)
+    .filter(
+      (field) =>
+        formatValue(localRecord[field]) !== formatValue(serverRecord[field]),
+    )
+    .slice(0, 8)
+    .map((field) => ({
+      field,
+      local: formatValue(localRecord[field]),
+      server: server ? formatValue(serverRecord[field]) : 'unavailable',
+    }));
+}
 
 interface ConflictResolutionModalProps {
   isOpen: boolean;
@@ -25,6 +57,10 @@ export function ConflictResolutionModal({
   const [resolving, setResolving] = useState(false);
   const [selectedStrategy, setSelectedStrategy] =
     useState<ConflictResolutionStrategy>('server-wins');
+
+  useEffect(() => {
+    if (isOpen) void refresh();
+  }, [isOpen, refresh]);
 
   if (!isOpen) return null;
 
@@ -136,6 +172,26 @@ export function ConflictResolutionModal({
                     Resolve
                   </button>
                 </div>
+                {changedFields(conflict).length > 0 && (
+                  <table className="mb-2 w-full table-fixed text-left text-xs">
+                    <thead className="text-gray-500">
+                      <tr>
+                        <th className="py-1 font-medium">Field</th>
+                        <th className="py-1 font-medium">Your version</th>
+                        <th className="py-1 font-medium">Server version</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {changedFields(conflict).map((row) => (
+                        <tr key={row.field} className="border-t border-gray-100">
+                          <td className="truncate py-1 pr-2">{row.field}</td>
+                          <td className="truncate py-1 pr-2">{row.local}</td>
+                          <td className="truncate py-1">{row.server}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
                 <div className="text-xs text-gray-500">
                   Detected: {new Date(conflict.timestamp).toLocaleString()}
                 </div>

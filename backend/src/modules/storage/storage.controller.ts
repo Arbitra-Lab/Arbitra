@@ -49,7 +49,12 @@ export class StorageController {
     @Body() body: GetUploadUrlDto,
     @Req() req: { user: { id: string } },
   ) {
-    const key = `${body.fileType.startsWith('image/') ? 'images' : 'docs'}/${req.user.id}/${Date.now()}_${body.fileName}`;
+    const folder = body.fileType.startsWith('image/')
+      ? 'images'
+      : body.fileType.startsWith('video/')
+        ? 'videos'
+        : 'docs';
+    const key = `${folder}/${req.user.id}/${Date.now()}_${body.fileName}`;
     const url = await this.storageService.getUploadUrl(
       key,
       body.fileType,
@@ -57,7 +62,10 @@ export class StorageController {
       body.fileName,
       body.fileSize,
     );
-    return { url, key };
+    // Listing videos are shown to every visitor, so return their public URL.
+    return folder === 'videos'
+      ? { url, key, publicUrl: this.storageService.getPublicUrl(key) }
+      : { url, key };
   }
 
   @Get('download-url')

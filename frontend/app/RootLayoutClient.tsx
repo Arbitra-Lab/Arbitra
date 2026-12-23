@@ -13,6 +13,8 @@ import { ToastProvider } from '@/components/ui';
 import { RouteAnnouncer } from '@/components/accessibility/RouteAnnouncer';
 import { LocaleSync } from '@/components/i18n';
 import { KeyboardShortcuts } from '@/components/shortcuts';
+import { SupportChatWidget } from '@/components/support/SupportChatWidget';
+import { ReferralClickTracker } from '@/components/referrals/ReferralClickTracker';
 
 export function RootLayoutClient({ children }: { children: React.ReactNode }) {
   return (
@@ -25,6 +27,7 @@ export function RootLayoutClient({ children }: { children: React.ReactNode }) {
           <NetworkStatusBanner />
           <RouteAnnouncer />
           <LocaleSync />
+          <ReferralClickTracker />
 
           {/* Main content (a11y target) */}
           <div id="main-content" tabIndex={-1}>
@@ -34,6 +37,7 @@ export function RootLayoutClient({ children }: { children: React.ReactNode }) {
           <ModalManager />
           <OfflineIndicator />
           <KeyboardShortcuts />
+          <SupportChatWidget />
           <ToastProvider />
         </ErrorProvider>
       </ModalProvider>

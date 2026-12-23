@@ -165,7 +165,7 @@ export class Dispute {
   })
   priority: DisputePriority;
 
-  @Column({ name: 'assigned_arbiter_id', nullable: true })
+  @Column({ name: 'assigned_arbiter_id', type: 'int', nullable: true })
   assignedArbiterId: number | null;
 
   @ManyToOne(() => Arbiter, { nullable: true, onDelete: 'SET NULL' })

@@ -6,6 +6,7 @@ import { useTranslation } from '@/lib/i18n';
 export const SETTINGS_TABS = [
   { id: 'profile', label: 'Profile' },
   { id: 'payments', label: 'Payments' },
+  { id: 'hosting', label: 'Hosting Preferences' },
   { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Security' },
   { id: 'referrals', label: 'Referrals' },

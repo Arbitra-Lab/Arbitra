@@ -50,4 +50,8 @@ pub enum EscrowError {
     EmptyFreezeReason = 21,
     /// System admin not set
     AdminNotSet = 22,
+    /// Invalid circuit breaker configuration value
+    InvalidCircuitBreakerConfig = 23,
+    /// No deferred payouts exist for this escrow
+    NoPendingPayouts = 24,
 }

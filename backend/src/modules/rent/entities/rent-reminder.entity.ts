@@ -37,6 +37,14 @@ export class RentReminder {
   @Column({ name: 'tenant_email', nullable: true })
   tenantEmail: string;
 
+  @Column({
+    name: 'tenant_phone',
+    type: 'varchar',
+    length: 32,
+    nullable: true,
+  })
+  tenantPhone: string | null;
+
   @Column({ name: 'due_date', type: 'timestamp' })
   dueDate: Date;
 
