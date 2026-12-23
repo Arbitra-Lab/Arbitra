@@ -8,6 +8,15 @@ import {
   UserPreferences,
   UserNotificationPreference,
 } from '../users/entities/user-notification-preference.entity';
+import {
+  decideDelivery,
+  DeliveryDecision,
+  mergeGranularPreferences,
+  NotificationChannel,
+  NotificationUrgency,
+  resolveEventType,
+  resolveUrgency,
+} from './notification-preferences.util';
 
 @Injectable()
 export class NotificationsService {
@@ -26,6 +35,7 @@ export class NotificationsService {
     title: string,
     message: string,
     type: string,
+    options: { urgency?: NotificationUrgency } = {},
   ): Promise<Notification> {
     const notification = this.notificationRepository.create({
       userId,
@@ -37,7 +47,7 @@ export class NotificationsService {
     const saved = await this.notificationRepository.save(notification);
 
     const preferences = await this.getUserPreferences(userId);
-    if (this.shouldDeliverRealtime(preferences, type)) {
+    if (this.shouldDeliverRealtime(preferences, type, options.urgency)) {
       this.realtimeService.emitToUser(userId, saved);
     }
 
@@ -65,6 +75,26 @@ export class NotificationsService {
     }
 
     return query.getMany();
+  }
+
+  /**
+   * How a notification of `type` should be handled on `channel` for this user:
+   * sent now, held for the email digest, or suppressed. Senders of email/SMS
+   * call this before dispatching so every channel honours the same matrix.
+   */
+  async getDeliveryDecision(
+    userId: string,
+    type: string,
+    channel: NotificationChannel,
+    urgency?: NotificationUrgency,
+  ): Promise<DeliveryDecision> {
+    const preferences = await this.getUserPreferences(userId);
+    return decideDelivery(
+      mergeGranularPreferences(preferences.notifications.granular),
+      resolveEventType(type),
+      channel,
+      urgency ?? resolveUrgency(type),
+    );
   }
 
   async getUnreadCount(userId: string): Promise<number> {
@@ -152,6 +182,7 @@ export class NotificationsService {
         inAppSummary:
           prefs?.notifications?.inAppSummary ??
           DEFAULT_NOTIFICATION_PREFERENCES.notifications.inAppSummary,
+        granular: mergeGranularPreferences(prefs?.notifications?.granular),
       },
       appearanceTheme:
         prefs?.appearanceTheme ??
@@ -164,9 +195,26 @@ export class NotificationsService {
   private shouldDeliverRealtime(
     preferences: UserPreferences,
     type: string,
+    urgency?: NotificationUrgency,
   ): boolean {
     if (!preferences.notifications.inAppSummary) {
       return false;
+    }
+
+    const resolvedUrgency = urgency ?? resolveUrgency(type);
+    const decision = decideDelivery(
+      mergeGranularPreferences(preferences.notifications.granular),
+      resolveEventType(type),
+      'push',
+      resolvedUrgency,
+    );
+    if (decision !== 'send') {
+      return false;
+    }
+
+    // Critical alerts bypass the legacy per-category switches below.
+    if (resolvedUrgency === 'critical') {
+      return preferences.notifications.push.criticalAlerts;
     }
 
     const normalized = type.toLowerCase();

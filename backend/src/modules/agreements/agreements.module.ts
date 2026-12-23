@@ -20,6 +20,12 @@ import { StellarEscrow } from '../stellar/entities/stellar-escrow.entity';
 import { RentObligationNft } from './entities/rent-obligation-nft.entity';
 import { NFTTransfer } from './entities/nft-transfer.entity';
 import { AgreementActivationSaga } from './sagas/agreement-activation-saga.entity';
+import { AgreementCosigner } from './entities/agreement-cosigner.entity';
+import { AgreementCosignerService } from './agreement-cosigner.service';
+import {
+  AgreementCosignerController,
+  CosignerInviteController,
+} from './agreement-cosigner.controller';
 
 import { AuditModule } from '../audit/audit.module';
 import { ReviewsModule } from '../reviews/reviews.module';
@@ -45,6 +51,7 @@ import { AgreementActivationSagaService } from './sagas/agreement-activation-sag
       AgreementTemplate,
       TemplateClause,
       TemplateUsage,
+      AgreementCosigner,
     ]),
     AuditModule,
     ReviewsModule,
@@ -57,6 +64,8 @@ import { AgreementActivationSagaService } from './sagas/agreement-activation-sag
     AgreementsController,
     AgreementNftController,
     TemplatesController,
+    AgreementCosignerController,
+    CosignerInviteController,
   ],
   providers: [
     AgreementsService,
@@ -71,6 +80,7 @@ import { AgreementActivationSagaService } from './sagas/agreement-activation-sag
     AgreementsEventListener,
     AgreementCronService,
     AgreementActivationSagaService,
+    AgreementCosignerService,
   ],
   exports: [
     AgreementsService,

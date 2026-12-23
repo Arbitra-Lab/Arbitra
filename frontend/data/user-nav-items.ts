@@ -12,6 +12,8 @@ import {
   BarChart3,
   CalendarDays,
   ClipboardCheck,
+  ClipboardList,
+  ReceiptText,
 } from 'lucide-react';
 
 export const userNavItems: navItems[] = [
@@ -39,11 +41,19 @@ export const userNavItems: navItems[] = [
     name: 'Inspections',
     href: '/user/inspections',
     icon: ClipboardCheck,
+    name: 'Applications',
+    href: '/user/applications',
+    icon: ClipboardList,
   },
   {
     name: 'Transactions',
     href: '/user/transactions',
     icon: Receipt,
+  },
+  {
+    name: 'Expenses',
+    href: '/user/expenses',
+    icon: ReceiptText,
   },
   {
     name: 'Disputes',

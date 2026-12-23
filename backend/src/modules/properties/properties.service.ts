@@ -492,6 +492,7 @@ export class PropertiesService {
       metadata:
         (data.metadata as Record<string, unknown>) ||
         (basic.metadata as Record<string, unknown>),
+      videos: data.videos as CreatePropertyDto['videos'],
       images: data.images as CreatePropertyDto['images'],
       amenities: data.amenities as CreatePropertyDto['amenities'],
       rentalUnits: data.rentalUnits as CreatePropertyDto['rentalUnits'],

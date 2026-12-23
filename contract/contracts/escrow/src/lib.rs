@@ -8,6 +8,7 @@
 
 pub mod access;
 pub mod case;
+pub mod circuit_breaker;
 pub mod dispute;
 pub mod errors;
 pub mod escrow_impl;
@@ -26,11 +27,18 @@ mod tests_rate_limit;
 #[cfg(test)]
 mod tests_rbac;
 
+#[cfg(test)]
+mod tests_circuit_breaker;
+
 // Re-export public APIs
 pub use access::AccessControl;
 pub use case::{Case, CaseStatus};
+pub use circuit_breaker::CircuitBreaker;
 pub use dispute::DisputeHandler;
 pub use errors::EscrowError;
 pub use escrow_impl::EscrowContract;
 pub use storage::EscrowStorage;
-pub use types::{DataKey, Escrow, EscrowStatus, ReleaseApproval, TimeoutConfig};
+pub use types::{
+    CircuitBreakerConfig, CircuitBreakerState, CircuitState, DataKey, Escrow, EscrowStatus,
+    PendingPayout, ReleaseApproval, TimeoutConfig,
+};

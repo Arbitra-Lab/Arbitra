@@ -1,6 +1,7 @@
 import nextDynamic from 'next/dynamic';
 import Navbar from '@/components/Navbar';
 import Hero from '@/components/landing/Hero';
+import MobileWelcome from '@/components/mobile/MobileWelcome';
 
 // Next.js route-segment config: must be a literal export named `dynamic`,
 // so the lazy-loading helper below is imported under a different name.
@@ -38,6 +39,8 @@ const Footer = nextDynamic(() => import('@/components/landing/Footer'), {
 export default function Home() {
   return (
     <main className="min-h-screen bg-brand-gradient">
+      {/* First-visit welcome carousel; only shown on phones (#587). */}
+      <MobileWelcome />
       <Navbar />
       <Hero />
       <Stats />

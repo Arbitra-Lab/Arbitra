@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
 import { AvailabilityCalendar } from '@/components/properties/AvailabilityCalendar';
+import { collectPropertyVideos } from '@/lib/properties/videos';
+import { PropertyVideos } from './PropertyVideos';
 
 export interface PropertyDetails {
   id: string;
@@ -18,6 +20,10 @@ export interface PropertyDetails {
   area?: number | string | null;
   amenities?: Array<string | { name?: string }>;
   images?: Array<{ url: string; isPrimary?: boolean; sortOrder?: number }>;
+  /** Uploaded videos, YouTube/Vimeo embeds and Matterport tours (#568). */
+  videos?: unknown;
+  videoUrl?: string | null;
+  virtualTourUrl?: string | null;
 }
 
 interface PropertyDetailsModalProps {
@@ -87,6 +93,7 @@ function PropertySummary({ property }: { property: PropertyDetails }) {
     .join(', ');
   const amenities = amenityNames(property);
   const price = Number(property.price);
+  const videos = collectPropertyVideos(property);
 
   return (
     <div>
@@ -136,6 +143,8 @@ function PropertySummary({ property }: { property: PropertyDetails }) {
         </ul>
       )}
 
+      <PropertyVideos key={property.id} videos={videos} />
+
       <p className="mt-5 text-2xl font-bold">
         {Number.isFinite(price)
           ? `${property.currency || 'USD'} ${price.toLocaleString()}`
@@ -157,6 +166,9 @@ function PropertySummary({ property }: { property: PropertyDetails }) {
  * On phones it is a bottom sheet that can be dismissed with a swipe down; on
  * larger screens a centred dialog closed with the button, Escape or a click
  * outside.
+ * Property details opened from a map marker or a listing card. On phones it is a bottom sheet
+ * that can be dismissed with a swipe down; on larger screens a centred dialog
+ * closed with the button, Escape or a click outside.
  */
 export function PropertyDetailsModal({
   property,

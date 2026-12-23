@@ -136,6 +136,8 @@ export const ModalManager: React.FC = () => {
             openModal('agreementSigning', {
               agreementId: agreement.agreementId,
               signerName: agreement.tenantName,
+              pdfUrl: agreement.pdfUrl,
+              agreement,
               onSubmit: modalState.data?.onSignSubmit,
             })
           }
@@ -149,6 +151,10 @@ export const ModalManager: React.FC = () => {
           onClose={closeModal}
           agreementId={modalState.data?.agreementId as string | undefined}
           signerName={modalState.data?.signerName as string | undefined}
+          pdfUrl={modalState.data?.pdfUrl as string | undefined}
+          agreement={
+            modalState.data?.agreement as AgreementViewData | null | undefined
+          }
           onSubmit={
             modalState.data?.onSubmit as
               | ((data: AgreementSigningData) => Promise<void>)
