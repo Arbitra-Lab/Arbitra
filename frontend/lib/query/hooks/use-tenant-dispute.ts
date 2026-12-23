@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from '@/lib/api-client';
 import { DisputeStatus } from '@/lib/dashboard-data';
 import type { EvidenceKind } from '@/components/common/EvidenceGallery';
+import type { DisputeEscalation } from '@/lib/dispute-escalation';
 
 export interface TenantDisputeEvidence {
   id: string;
@@ -27,6 +28,8 @@ export interface TenantDisputeDetail {
   resolution?: string;
   createdAt: string;
   updatedAt: string;
+  /** Escalation tier history; derived from status when the API omits it. */
+  escalation?: DisputeEscalation;
   evidence: TenantDisputeEvidence[];
   comments: Array<{
     id: string;
@@ -64,6 +67,17 @@ const mockDetail: TenantDisputeDetail = {
   requestedAmount: 40000,
   createdAt: '2026-02-18T10:00:00.000Z',
   updatedAt: '2026-03-06T13:20:00.000Z',
+  escalation: {
+    currentTier: 'ARBITRATION',
+    history: [
+      {
+        tier: 'MEDIATION',
+        enteredAt: '2026-02-18T10:00:00.000Z',
+        completedAt: '2026-03-04T10:00:00.000Z',
+      },
+      { tier: 'ARBITRATION', enteredAt: '2026-03-04T10:00:00.000Z' },
+    ],
+  },
   evidence: [
     {
       id: 'ev-1',
@@ -146,6 +160,7 @@ export function useTenantDispute(disputeId: string) {
             (apiData as TenantDisputeDetail).updatedAt ||
             (apiData as TenantDisputeDetail).createdAt ||
             new Date().toISOString(),
+          escalation: (apiData as TenantDisputeDetail).escalation,
           evidence: (
             ((apiData as TenantDisputeDetail).evidence || []) as Array<{
               id?: string;

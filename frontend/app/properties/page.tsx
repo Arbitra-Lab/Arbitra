@@ -6,6 +6,11 @@ import { apiClient } from '@/lib/api-client';
 import { recordActivity } from '@/lib/activity-log';
 import { PropertyDetailsModal } from '@/components/properties/PropertyDetailsModal';
 import { SaveSearchButton } from '@/components/properties/SaveSearchButton';
+import { useI18nStore, type SupportedLocale } from '@/lib/i18n';
+import {
+  getLocalizedDescription,
+  type LocalizedDescriptions,
+} from '@/lib/properties/descriptions';
 import {
   DEFAULT_PROPERTY_FILTERS,
   filterProperties,
@@ -35,6 +40,8 @@ interface PropertyRecord extends SearchableProperty {
   id: string;
   title: string;
   description?: string | null;
+  /** Descriptions per language, written in the listing editor. */
+  descriptions?: LocalizedDescriptions | null;
   city?: string | null;
   state?: string | null;
   country?: string | null;
@@ -271,7 +278,13 @@ function FilterFields({
   );
 }
 
-function PropertyCard({ property }: { property: PropertyRecord }) {
+function PropertyCard({
+  property,
+  locale,
+}: {
+  property: PropertyRecord;
+  locale: SupportedLocale;
+}) {
   const image = property.images
     ?.slice()
     .sort(
@@ -306,7 +319,7 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
         </p>
         <h2 className="mt-1 text-lg font-semibold">{property.title}</h2>
         <p className="mt-2 line-clamp-2 min-h-10 text-sm text-text-muted">
-          {property.description ||
+          {getLocalizedDescription(property, locale) ||
             'Contact the property manager for more details.'}
         </p>
         <div className="mt-4 flex flex-wrap gap-3 text-sm text-text-muted">
@@ -328,6 +341,7 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
 }
 
 export default function PropertiesPage() {
+  const locale = useI18nStore((state) => state.locale);
   const [properties, setProperties] = useState<PropertyRecord[]>([]);
   const [filters, setFilters] = useState(DEFAULT_PROPERTY_FILTERS);
   const [visibleFilters, setVisibleFilters] = useState(
@@ -491,6 +505,14 @@ export default function PropertiesPage() {
   const clearFilters = () => updateFilters(DEFAULT_PROPERTY_FILTERS);
   const selectedProperty =
     filteredProperties.find((property) => property.id === selectedId) ?? null;
+  const localizedSelectedProperty = useMemo(
+    () =>
+      selectedProperty && {
+        ...selectedProperty,
+        description: getLocalizedDescription(selectedProperty, locale) || null,
+      },
+    [locale, selectedProperty],
+  );
   const currentQuery = serializePropertyFilters(
     filters,
     new URLSearchParams(),
@@ -648,7 +670,11 @@ export default function PropertiesPage() {
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {filteredProperties.map((property) => (
-                <PropertyCard key={property.id} property={property} />
+                <PropertyCard
+                  key={property.id}
+                  property={property}
+                  locale={locale}
+                />
               ))}
             </div>
           )}
@@ -656,7 +682,7 @@ export default function PropertiesPage() {
       </div>
 
       <PropertyDetailsModal
-        property={selectedProperty}
+        property={localizedSelectedProperty}
         onClose={() => setSelectedId(null)}
       />
 

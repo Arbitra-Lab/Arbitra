@@ -1,60 +1,31 @@
 import Link from 'next/link';
 import { ArrowLeft, Calendar, FileText, Home } from 'lucide-react';
+import { AgreementSharePanel } from '@/components/agreements/AgreementSharePanel';
+import {
+  AGREEMENT_PREVIEW_FALLBACK,
+  getAgreementDetails,
+} from '@/lib/agreement-details';
 
 interface PageProps {
   params: Promise<{ id: string }>;
 }
 
-const AGREEMENT_PREVIEW_FALLBACK =
-  'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80';
-
-const AGREEMENT_DETAILS: Record<
-  string,
-  {
-    property: string;
-    monthlyRent: string;
-    dueDate: string;
-    status: string;
-    image: string;
-  }
-> = {
-  'AGR-4921': {
-    property: 'Sunset Apartments, Unit 4B',
-    monthlyRent: '$1,200',
-    dueDate: 'Oct 1, 2023',
-    status: 'Active',
-    image:
-      'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80',
-  },
-  'AGR-4922': {
-    property: 'Downtown Loft, Unit 12',
-    monthlyRent: '$2,500',
-    dueDate: 'Nov 1, 2023',
-    status: 'Pending',
-    image:
-      'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80',
-  },
-};
-
 export default async function AgreementDetailsPage({ params }: PageProps) {
   const { id } = await params;
-  const agreement = AGREEMENT_DETAILS[id] ?? {
-    property: 'Agreement details',
-    monthlyRent: 'Unavailable',
-    dueDate: 'Unavailable',
-    status: 'Unknown',
-    image: AGREEMENT_PREVIEW_FALLBACK,
-  };
+  const agreement = getAgreementDetails(id);
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/user"
-        className="inline-flex items-center gap-2 text-sm font-bold text-brand-accent hover:text-white transition-colors"
-      >
-        <ArrowLeft size={16} />
-        Back to dashboard
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Link
+          href="/user"
+          className="inline-flex items-center gap-2 text-sm font-bold text-brand-accent hover:text-white transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Back to dashboard
+        </Link>
+        <AgreementSharePanel agreementId={id} />
+      </div>
 
       <section className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 shadow-xl">
         <div className="relative min-h-[300px]">
