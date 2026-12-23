@@ -23,6 +23,11 @@ import { HostingPreferencesPanel } from './HostingPreferencesPanel';
 import { PreferenceSwitch } from './PreferenceSwitch';
 import { ThemeSelector } from './ThemeSelector';
 import { MfaSetupPayload, ThemePreference, UserPreferences } from './types';
+import { NotificationMatrixPanel } from './NotificationMatrixPanel';
+import {
+  createDefaultGranularPreferences,
+  normalizeGranularPreferences,
+} from '@/lib/settings/notification-preferences';
 import {
   applyThemeDocument,
   parseThemePreference,
@@ -48,6 +53,7 @@ const DEFAULT_PREFERENCES: UserPreferences = {
       criticalAlerts: true,
     },
     inAppSummary: true,
+    granular: createDefaultGranularPreferences(),
   },
   appearanceTheme: 'system',
   language: 'en',
@@ -147,6 +153,7 @@ function normalizePreferences(payload: unknown): UserPreferences | null {
         raw.notifications?.inAppSummary,
         DEFAULT_PREFERENCES.notifications.inAppSummary,
       ),
+      granular: normalizeGranularPreferences(raw.notifications?.granular),
     },
     appearanceTheme: parseThemePreference(raw.appearanceTheme),
     language:
@@ -649,6 +656,18 @@ export function SettingsPageClient({
                 {enabledPushCount} push types are currently enabled.
               </div>
             </SettingsCard>
+          )}
+          {activeTab === 'notifications' && (
+            <NotificationMatrixPanel
+              value={preferences.notifications.granular}
+              disabled={isSavingPreferences}
+              onChange={(granular) =>
+                updatePreference({
+                  ...preferences,
+                  notifications: { ...preferences.notifications, granular },
+                })
+              }
+            />
           )}
           {activeTab === 'notifications' && <SavedSearchesPanel />}
 

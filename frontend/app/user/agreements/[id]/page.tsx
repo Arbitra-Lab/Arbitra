@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, Calendar, FileText, Home } from 'lucide-react';
+import { CosignerPanel } from '@/components/cosigners/CosignerPanel';
 import { AgreementSignatureWorkflow } from '@/components/agreements/AgreementSignatureWorkflow';
 
 interface PageProps {
@@ -123,6 +124,7 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
         </div>
       </section>
 
+      <CosignerPanel agreementId={id} />
       <AgreementSignatureWorkflow
         agreementId={id}
         proposerName={agreement.proposer}

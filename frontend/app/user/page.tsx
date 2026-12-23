@@ -13,6 +13,7 @@ import {
 import { MicroCharts } from '@/components/dashboard/MicroCharts';
 import { useAuth } from '@/store/authStore';
 import { useUserAgreements } from '@/lib/query/hooks/use-agreements';
+import { CosignerStatusBadge } from '@/components/cosigners/CosignerStatusBadge';
 import { useModal } from '@/contexts/ModalContext';
 import { apiClient } from '@/lib/api-client';
 import type { AgreementSigningData } from '@/components/modals/types';
@@ -404,6 +405,9 @@ export default function UserDashboardOverview() {
                 <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">
                   Next Due
                 </th>
+                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">
+                  Co-signer
+                </th>
                 <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px] text-right">
                   Status
                 </th>
@@ -430,6 +434,9 @@ export default function UserDashboardOverview() {
                   </td>
                   <td className="px-6 py-4 text-neutral-200/60 font-medium">
                     {agreement.dueDate}
+                  </td>
+                  <td className="px-6 py-4 text-xs">
+                    <CosignerStatusBadge agreementId={agreement.id} />
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
