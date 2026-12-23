@@ -6,6 +6,7 @@ import { apiClient } from '@/lib/api-client';
 import { recordActivity } from '@/lib/activity-log';
 import { PropertyDetailsModal } from '@/components/properties/PropertyDetailsModal';
 import { SaveSearchButton } from '@/components/properties/SaveSearchButton';
+import { collectPropertyVideos } from '@/lib/properties/videos';
 import {
   DEFAULT_PROPERTY_FILTERS,
   filterProperties,
@@ -43,6 +44,9 @@ interface PropertyRecord extends SearchableProperty {
   bathrooms?: number | null;
   area?: number | string | null;
   images?: Array<{ url: string; isPrimary?: boolean; sortOrder?: number }>;
+  videos?: unknown;
+  videoUrl?: string | null;
+  virtualTourUrl?: string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
 }
@@ -271,7 +275,14 @@ function FilterFields({
   );
 }
 
-function PropertyCard({ property }: { property: PropertyRecord }) {
+function PropertyCard({
+  property,
+  onSelect,
+}: {
+  property: PropertyRecord;
+  onSelect: (propertyId: string) => void;
+}) {
+  const videoCount = collectPropertyVideos(property).length;
   const image = property.images
     ?.slice()
     .sort(
@@ -322,6 +333,23 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
             / month
           </span>
         </p>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          {videoCount > 0 ? (
+            <span className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted">
+              {videoCount} video{videoCount === 1 ? '' : 's'}
+            </span>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => onSelect(property.id)}
+            aria-label={`View details for ${property.title}`}
+            className="rounded-lg border border-border-subtle px-3 py-1.5 text-sm font-semibold"
+          >
+            View details
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -648,7 +676,11 @@ export default function PropertiesPage() {
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {filteredProperties.map((property) => (
-                <PropertyCard key={property.id} property={property} />
+                <PropertyCard
+                  key={property.id}
+                  property={property}
+                  onSelect={handleSelect}
+                />
               ))}
             </div>
           )}

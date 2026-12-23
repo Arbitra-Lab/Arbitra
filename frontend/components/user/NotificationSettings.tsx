@@ -5,6 +5,7 @@ import type { ComponentType } from 'react';
 import { apiClient } from '@/lib/api-client';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import type { UserPreferences } from '@/components/settings/types';
+import { normalizeGranularPreferences } from '@/lib/settings/notification-preferences';
 import {
   DEFAULT_NOTIFICATION_SETTINGS,
   LandlordNotificationType,
@@ -91,6 +92,7 @@ function buildPreferencesPayload(
         criticalAlerts: inAppEnabled && !muted.has('system'),
       },
       inAppSummary: inAppEnabled,
+      granular: normalizeGranularPreferences(current.notifications?.granular),
     },
   };
 }

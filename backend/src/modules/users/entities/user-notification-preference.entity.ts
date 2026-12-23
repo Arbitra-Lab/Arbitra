@@ -9,6 +9,10 @@ import {
   UpdateDateColumn,
 } from 'typeorm';
 import { User } from './user.entity';
+import {
+  createDefaultGranularPreferences,
+  GranularNotificationPreferences,
+} from '../../notifications/notification-preferences.util';
 
 export interface NotificationPreferences {
   email: {
@@ -21,6 +25,11 @@ export interface NotificationPreferences {
     criticalAlerts: boolean;
   };
   inAppSummary: boolean;
+  /**
+   * Event type × channel × urgency matrix, quiet hours and digest settings.
+   * Optional so records saved before #569 stay valid; defaults fill it in.
+   */
+  granular?: GranularNotificationPreferences;
 }
 
 export type ThemePreference = 'light' | 'dark' | 'system';
@@ -44,6 +53,7 @@ export const DEFAULT_NOTIFICATION_PREFERENCES: UserPreferences = {
       criticalAlerts: true,
     },
     inAppSummary: true,
+    granular: createDefaultGranularPreferences(),
   },
   appearanceTheme: 'system',
   language: 'en',

@@ -18,6 +18,7 @@ import {
 import { UserRestoreDto } from './dto/user-restore.dto';
 import { KycStatus } from '../kyc/kyc-status.enum';
 import { AuditService } from '../audit/audit.service';
+import { mergeGranularPreferences } from '../notifications/notification-preferences.util';
 import {
   DEFAULT_NOTIFICATION_PREFERENCES,
   UserPreferences,
@@ -392,6 +393,9 @@ export class UsersService {
         inAppSummary:
           preferences?.notifications?.inAppSummary ??
           DEFAULT_NOTIFICATION_PREFERENCES.notifications.inAppSummary,
+        granular: mergeGranularPreferences(
+          preferences?.notifications?.granular,
+        ),
       },
       appearanceTheme:
         preferences?.appearanceTheme ??

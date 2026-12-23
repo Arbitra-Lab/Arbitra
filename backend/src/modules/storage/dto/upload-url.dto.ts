@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsNumber, IsString, Min } from 'class-validator';
 
 export class GetUploadUrlDto {
@@ -32,6 +32,11 @@ export class UploadUrlResponseDto {
 
   @ApiProperty({ description: 'Storage key for later download' })
   key: string;
+
+  @ApiPropertyOptional({
+    description: 'Public playback URL, returned for video uploads only',
+  })
+  publicUrl?: string;
 }
 
 export class DownloadUrlResponseDto {

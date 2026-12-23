@@ -10,6 +10,10 @@ import { queryKeys } from '@/lib/query/keys';
 import { notify } from '@/components/ui/toast';
 import { toastForEvent } from './toast-events';
 import type { Notification } from '@/components/notifications/types';
+import {
+  readStoredGranularPreferences,
+  shouldAlertRealtime,
+} from '@/lib/settings/notification-preferences';
 
 const SETTINGS_STORAGE_KEY = 'arbitra_user_preferences';
 
@@ -36,8 +40,18 @@ const INVALIDATION_KEYS: Record<CacheDomain, readonly string[]> = {
   agreements: queryKeys.agreements.all,
 };
 
+/**
+ * Whether an incoming realtime event may interrupt the user: the push column
+ * of their event × urgency matrix must allow it, and non-critical events are
+ * held silently during quiet hours (#569).
+ */
+function mayAlert(type: string | undefined): boolean {
+  return shouldAlertRealtime(readStoredGranularPreferences(), type);
+}
+
 /** Show the toast for a server event, if it has one (#149). */
 function showEventToast(event: string, payload: unknown) {
+  if (!mayAlert(event)) return;
   const spec = toastForEvent(event, payload);
   if (spec) notify[spec.type](spec.message);
 }
@@ -182,7 +196,7 @@ export function useRealtime(): void {
       };
 
       addNotification(notification);
-      playNotificationSound();
+      if (mayAlert(serverNotification.type)) playNotificationSound();
       queue('notifications');
     });
 

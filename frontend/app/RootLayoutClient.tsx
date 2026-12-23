@@ -11,6 +11,7 @@ import { ModalManager } from '@/components/modals';
 import { OfflineIndicator } from '@/components/offline';
 import { ToastProvider } from '@/components/ui';
 import { RouteAnnouncer } from '@/components/accessibility/RouteAnnouncer';
+import { SupportChatWidget } from '@/components/support/SupportChatWidget';
 
 export function RootLayoutClient({ children }: { children: React.ReactNode }) {
   return (
@@ -30,6 +31,7 @@ export function RootLayoutClient({ children }: { children: React.ReactNode }) {
 
           <ModalManager />
           <OfflineIndicator />
+          <SupportChatWidget />
           <ToastProvider />
         </ErrorProvider>
       </ModalProvider>

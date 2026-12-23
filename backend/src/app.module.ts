@@ -40,6 +40,7 @@ import { SentryModule } from '@sentry/nestjs/setup';
 import { StorageModule } from './modules/storage/storage.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { SupportModule } from './modules/support/support.module';
 import { DeveloperModule } from './modules/developer/developer.module';
 import { SearchModule } from './modules/search/search.module';
 import { JobQueueService } from './common/services/job-queue.service';
@@ -208,6 +209,7 @@ import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
     StorageModule,
     ReviewsModule,
     FeedbackModule,
+    SupportModule,
     DeveloperModule,
     SearchModule,
     CleanupModule,

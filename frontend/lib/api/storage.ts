@@ -20,8 +20,12 @@ export const storageApi = {
     fileName: string,
     fileSize: number,
     fileType: string,
-  ): Promise<{ url: string; key: string }> => {
-    const response = await apiClient.post<{ url: string; key: string }>(
+  ): Promise<{ url: string; key: string; publicUrl?: string }> => {
+    const response = await apiClient.post<{
+      url: string;
+      key: string;
+      publicUrl?: string;
+    }>(
       '/storage/upload-url',
       {
         fileName,
