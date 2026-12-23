@@ -12,6 +12,7 @@ import { OfflineIndicator } from '@/components/offline';
 import { ToastProvider } from '@/components/ui';
 import { RouteAnnouncer } from '@/components/accessibility/RouteAnnouncer';
 import { SupportChatWidget } from '@/components/support/SupportChatWidget';
+import { ReferralClickTracker } from '@/components/referrals/ReferralClickTracker';
 
 export function RootLayoutClient({ children }: { children: React.ReactNode }) {
   return (
@@ -23,6 +24,7 @@ export function RootLayoutClient({ children }: { children: React.ReactNode }) {
           <PwaController />
           <NetworkStatusBanner />
           <RouteAnnouncer />
+          <ReferralClickTracker />
 
           {/* Main content (a11y target) */}
           <div id="main-content" tabIndex={-1}>

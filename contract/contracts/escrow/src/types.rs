@@ -153,4 +153,61 @@ pub enum DataKey {
     SystemAdmin,
     /// Upgrade proposal
     UpgradeProposal(String),
+    /// Circuit breaker state for an external contract: DataKey::CircuitBreaker(contract)
+    CircuitBreaker(Address),
+    /// Contract-level circuit breaker configuration
+    CircuitBreakerConfig,
+    /// Payouts deferred by the circuit breaker: DataKey::PendingPayouts(escrow_id)
+    PendingPayouts(BytesN<32>),
+}
+
+/// State of a circuit breaker guarding calls to an external contract.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[contracttype]
+pub enum CircuitState {
+    /// Calls flow normally; failures are counted.
+    Closed = 0,
+    /// Too many consecutive failures: calls are short-circuited to the fallback.
+    Open = 1,
+    /// Recovery timeout elapsed: a single probe call is allowed through.
+    HalfOpen = 2,
+}
+
+/// Persisted circuit breaker for a single external contract (e.g. a token).
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct CircuitBreakerState {
+    /// Current breaker state
+    pub state: CircuitState,
+    /// Consecutive failures observed while Closed
+    pub failure_count: u32,
+    /// Ledger timestamp when the breaker last opened (0 if never)
+    pub opened_at: u64,
+    /// Ledger timestamp of the most recent failure (0 if never)
+    pub last_failure_at: u64,
+}
+
+/// Contract-level circuit breaker configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct CircuitBreakerConfig {
+    /// Consecutive failures that open the circuit
+    pub failure_threshold: u32,
+    /// Seconds an open circuit waits before allowing a half-open probe
+    pub recovery_timeout_secs: u64,
+}
+
+/// A token payout that could not be executed because the external call failed
+/// or the circuit was open. Funds stay in the escrow contract until retried.
+#[derive(Clone, Debug, PartialEq, Eq)]
+#[contracttype]
+pub struct PendingPayout {
+    /// Token contract the payout is denominated in
+    pub token: Address,
+    /// Recipient of the payout
+    pub recipient: Address,
+    /// Amount owed to the recipient
+    pub amount: i128,
+    /// Ledger timestamp when the payout was deferred
+    pub deferred_at: u64,
 }
