@@ -34,7 +34,7 @@ export class Jurisdiction {
   country: string;
 
   /** State/province/region code, nullable for country-wide jurisdictions. */
-  @Column({ length: 10, nullable: true })
+  @Column({ type: 'varchar', length: 10, nullable: true })
   region: string | null;
 
   /** ISO 4217 currency code, e.g. "USD". */

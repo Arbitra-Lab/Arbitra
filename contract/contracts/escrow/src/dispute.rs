@@ -1,8 +1,9 @@
 //! Dispute resolution and admin override for the Escrow contract.
 //! Allows either party to freeze funds and requires admin to resolve.
-use soroban_sdk::{token, Address, BytesN, Env, String};
+use soroban_sdk::{Address, BytesN, Env, String};
 
 use crate::access::AccessControl;
+use crate::circuit_breaker::CircuitBreaker;
 use crate::errors::EscrowError;
 use crate::events;
 use crate::storage::EscrowStorage;
@@ -113,8 +114,13 @@ impl DisputeHandler {
         EscrowStorage::clear_approvals(&env, &escrow_id);
 
         // INTERACTIONS: Token transfer from escrow contract to release target
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(&env.current_contract_address(), &release_to, &escrow.amount);
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
+            &release_to,
+            escrow.amount,
+        );
 
         Ok(())
     }
@@ -168,11 +174,12 @@ impl DisputeHandler {
         ];
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.depositor,
-            &escrow.amount,
+            escrow.amount,
         );
 
         events::dispute_timeout(&env, escrow_id);
