@@ -6,6 +6,9 @@ import { useUIStore } from './ui-store';
 import { useRealtime } from '@/lib/websocket/use-realtime';
 import { registerServiceWorker } from '@/lib/offline/register-sw';
 import { setupAutoSync } from '@/lib/offline/background-sync';
+import { useI18nStore } from '@/lib/i18n';
+import { useShortcutStore } from '@/lib/shortcuts';
+import { useContactsStore } from '@/lib/contacts';
 
 /**
  * StoreHydrator — Bootstraps client-side state on mount.
@@ -27,6 +30,14 @@ export function StoreHydrator() {
   useEffect(() => {
     hydrate();
   }, [hydrate]);
+
+  // Hydrate language, keyboard shortcut and contact preferences after mount
+  // so the server render and the first client render match.
+  useEffect(() => {
+    void useI18nStore.persist.rehydrate();
+    void useShortcutStore.persist.rehydrate();
+    void useContactsStore.persist.rehydrate();
+  }, []);
 
   // Track browser online/offline status
   useEffect(() => {

@@ -22,6 +22,7 @@ import { ReferralsPanel } from './ReferralsPanel';
 import { HostingPreferencesPanel } from './HostingPreferencesPanel';
 import { PreferenceSwitch } from './PreferenceSwitch';
 import { ThemeSelector } from './ThemeSelector';
+import { KeyboardShortcutsPanel } from './KeyboardShortcutsPanel';
 import { MfaSetupPayload, ThemePreference, UserPreferences } from './types';
 import { NotificationMatrixPanel } from './NotificationMatrixPanel';
 import {
@@ -33,6 +34,12 @@ import {
   parseThemePreference,
   THEME_STORAGE_KEY,
 } from '@/lib/theme';
+import {
+  isSupportedLocale,
+  LOCALE_OPTIONS,
+  useI18nStore,
+  useTranslation,
+} from '@/lib/i18n';
 
 interface SettingsPageClientProps {
   embedded?: boolean;
@@ -85,11 +92,6 @@ const passwordSchema = z
 
 type PasswordFormValues = z.infer<typeof passwordSchema>;
 
-const LANGUAGE_OPTIONS = [
-  { value: 'en', label: 'English' },
-  { value: 'fr', label: 'French' },
-];
-
 const CURRENCY_OPTIONS = [
   { value: 'USDC', label: 'USD Coin (USDC)' },
   { value: 'USD', label: 'US Dollar (USD)' },
@@ -99,6 +101,13 @@ function applyTheme(theme: ThemePreference) {
   if (typeof window === 'undefined') return;
   const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
   applyThemeDocument(window.document, theme, prefersDark);
+}
+
+/** Switches the UI language immediately when the preference is supported. */
+function applyLanguage(language: string) {
+  if (isSupportedLocale(language)) {
+    useI18nStore.getState().setLocale(language);
+  }
 }
 
 function getPasswordStrength(password: string) {
@@ -172,8 +181,14 @@ export function SettingsPageClient({
   requireAuthGuard = true,
 }: SettingsPageClientProps) {
   const { accessToken } = useAuth();
-  const [preferences, setPreferences] =
+  const { t, locale } = useTranslation();
+  const [storedPreferences, setPreferences] =
     useState<UserPreferences>(DEFAULT_PREFERENCES);
+  // The persisted locale store is the live UI language on this device.
+  const preferences = useMemo(
+    () => ({ ...storedPreferences, language: locale }),
+    [storedPreferences, locale],
+  );
   const [isSavingPreferences, setIsSavingPreferences] = useState(false);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -189,8 +204,13 @@ export function SettingsPageClient({
 
   // Deep links such as /settings#security open that tab.
   useEffect(() => {
-    const fromHash = window.location.hash.replace(/^#/, '');
-    if (isSettingsTab(fromHash)) setActiveTab(fromHash);
+    const syncFromHash = () => {
+      const fromHash = window.location.hash.replace(/^#/, '');
+      if (isSettingsTab(fromHash)) setActiveTab(fromHash);
+    };
+    syncFromHash();
+    window.addEventListener('hashchange', syncFromHash);
+    return () => window.removeEventListener('hashchange', syncFromHash);
   }, []);
 
   const selectTab = (tab: SettingsTabId) => {
@@ -259,6 +279,8 @@ export function SettingsPageClient({
           setPreferences(next);
           localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
           applyTheme(next.appearanceTheme);
+          // The profile preference follows the user across devices/sessions.
+          applyLanguage(next.language);
         }
       } catch {
         // Ignore and keep local fallback.
@@ -334,6 +356,7 @@ export function SettingsPageClient({
     setPreferences(next);
     localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
     applyTheme(next.appearanceTheme);
+    applyLanguage(next.language);
 
     try {
       const response = await fetch('/api/users/preferences', {
@@ -354,6 +377,7 @@ export function SettingsPageClient({
       setPreferences(previous);
       localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(previous));
       applyTheme(previous.appearanceTheme);
+      applyLanguage(previous.language);
       setErrorMessage(
         'Unable to sync preferences to the server. Your changes were reverted.',
       );
@@ -505,11 +529,10 @@ export function SettingsPageClient({
       <div className={embedded ? 'space-y-6' : 'mx-auto max-w-5xl space-y-6'}>
         <header>
           <h1 className="text-2xl font-bold text-white md:text-3xl">
-            Settings & Preferences
+            {t('settings.title')}
           </h1>
           <p className="mt-1 text-sm text-neutral-200/60">
-            Manage your profile, payment methods, notifications, security and
-            referrals.
+            {t('settings.subtitle')}
           </p>
         </header>
 
@@ -686,8 +709,8 @@ export function SettingsPageClient({
 
           {activeTab === 'profile' && (
             <SettingsCard
-              title="Language & Region"
-              description="Set your default language and currency."
+              title={t('settings.languageRegion')}
+              description={t('settings.languageRegionDescription')}
             >
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
@@ -695,7 +718,7 @@ export function SettingsPageClient({
                     htmlFor="language"
                     className="mb-2 block text-sm font-medium text-white"
                   >
-                    Language
+                    {t('settings.language')}
                   </label>
                   <select
                     id="language"
@@ -709,9 +732,16 @@ export function SettingsPageClient({
                     }
                     className="w-full rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-sm text-white outline-none focus:border-brand-accent focus:ring-1 focus:ring-brand-accent/50"
                   >
-                    {LANGUAGE_OPTIONS.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
+                    {LOCALE_OPTIONS.map((option) => (
+                      <option
+                        key={option.code}
+                        value={option.code}
+                        lang={option.code}
+                      >
+                        {option.nativeLabel}
+                        {option.nativeLabel !== option.label
+                          ? ` (${option.label})`
+                          : ''}
                       </option>
                     ))}
                   </select>
@@ -721,7 +751,7 @@ export function SettingsPageClient({
                     htmlFor="currency"
                     className="mb-2 block text-sm font-medium text-white"
                   >
-                    Preferred currency
+                    {t('settings.currency')}
                   </label>
                   <select
                     id="currency"
@@ -954,6 +984,8 @@ export function SettingsPageClient({
             </SettingsCard>
           )}
           {activeTab === 'referrals' && <ReferralsPanel />}
+
+          {activeTab === 'shortcuts' && <KeyboardShortcutsPanel />}
         </div>
       </div>
     </main>

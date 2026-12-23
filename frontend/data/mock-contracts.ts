@@ -7,16 +7,19 @@ export const mockContracts: Contract[] = [
     propertyAddress: '12 Victoria Island Rd, Lagos, Nigeria',
     landlord: {
       name: 'Chief Emeka Okonkwo',
+      email: 'emeka.okonkwo@example.com',
       walletAddress: 'GBXK...7F2D',
       role: 'USER',
     },
     tenant: {
       name: 'Adaeze Nwankwo',
+      email: 'adaeze.nwankwo@example.com',
       walletAddress: 'GCPD...9A1E',
       role: 'USER',
     },
     agent: {
       name: 'Sarah Jenks',
+      email: 'sarah.jenks@example.com',
       walletAddress: 'GDQF...3B8C',
       role: 'ADMIN',
     },
@@ -57,16 +60,19 @@ PROPERTY: Sunrise Apartments - Unit 4B, 12 Victoria Island Rd, Lagos, Nigeria
     propertyAddress: '45 Admiralty Way, Lekki Phase 1, Lagos',
     landlord: {
       name: 'Mrs. Funke Adeyemi',
+      email: 'funke.adeyemi@example.com',
       walletAddress: 'GBHM...4E7A',
       role: 'USER',
     },
     tenant: {
       name: 'Chinedu Okoro',
+      email: 'chinedu.okoro@example.com',
       walletAddress: 'GCKL...2D9F',
       role: 'USER',
     },
     agent: {
       name: 'Sarah Jenks',
+      email: 'sarah.jenks@example.com',
       walletAddress: 'GDQF...3B8C',
       role: 'ADMIN',
     },
@@ -105,16 +111,19 @@ PROPERTY: Ocean View Terrace - Suite 12, 45 Admiralty Way, Lekki Phase 1, Lagos
     propertyAddress: '8 Green Estate, Amuwo Odofin, Lagos',
     landlord: {
       name: 'Dr. Ibrahim Musa',
+      email: 'ibrahim.musa@example.com',
       walletAddress: 'GBRF...6C3D',
       role: 'USER',
     },
     tenant: {
       name: 'Grace Obi',
+      email: 'grace.obi@example.com',
       walletAddress: 'GCNX...8E5B',
       role: 'USER',
     },
     agent: {
       name: 'Sarah Jenks',
+      email: 'sarah.jenks@example.com',
       walletAddress: 'GDQF...3B8C',
       role: 'ADMIN',
     },
@@ -151,16 +160,19 @@ PROPERTY: Green Estate Villa - Block C, 8 Green Estate, Amuwo Odofin, Lagos
     propertyAddress: '101 Ozumba Mbadiwe Ave, Victoria Island, Lagos',
     landlord: {
       name: 'Alhaji Sule Bello',
+      email: 'sule.bello@example.com',
       walletAddress: 'GBWQ...1H4K',
       role: 'USER',
     },
     tenant: {
       name: 'Tunde Fashola',
+      email: 'tunde.fashola@example.com',
       walletAddress: 'GCYT...7J2M',
       role: 'USER',
     },
     agent: {
       name: 'Sarah Jenks',
+      email: 'sarah.jenks@example.com',
       walletAddress: 'GDQF...3B8C',
       role: 'ADMIN',
     },
@@ -199,16 +211,19 @@ PROPERTY: Skyline Towers - Penthouse 2A, 101 Ozumba Mbadiwe Ave, Victoria Island
     propertyAddress: '23 Adeola Odeku St, Victoria Island, Lagos',
     landlord: {
       name: 'Mrs. Ngozi Eze',
+      email: 'ngozi.eze@example.com',
       walletAddress: 'GBDL...5N8P',
       role: 'USER',
     },
     tenant: {
       name: 'Yusuf Abdullahi',
+      email: 'yusuf.abdullahi@example.com',
       walletAddress: 'GCFS...9R3T',
       role: 'USER',
     },
     agent: {
       name: 'Sarah Jenks',
+      email: 'sarah.jenks@example.com',
       walletAddress: 'GDQF...3B8C',
       role: 'ADMIN',
     },
