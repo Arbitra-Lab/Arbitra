@@ -10,6 +10,8 @@ import {
   User,
   MessageSquare,
   BarChart3,
+  CalendarDays,
+  ClipboardCheck,
   ClipboardList,
   ReceiptText,
 } from 'lucide-react';
@@ -31,6 +33,14 @@ export const userNavItems: navItems[] = [
     icon: FileText,
   },
   {
+    name: 'Availability',
+    href: '/user/availability',
+    icon: CalendarDays,
+  },
+  {
+    name: 'Inspections',
+    href: '/user/inspections',
+    icon: ClipboardCheck,
     name: 'Applications',
     href: '/user/applications',
     icon: ClipboardList,

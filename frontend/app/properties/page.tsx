@@ -220,9 +220,9 @@ function FilterFields({
           Availability
         </h3>
         <label className="mb-3 block text-sm text-text-muted">
-          Check-in
+          Available starting…
           <input
-            aria-label="Availability start date"
+            aria-label="Available starting date"
             type="date"
             value={filters.availabilityStart}
             onChange={(event) =>
@@ -232,7 +232,7 @@ function FilterFields({
           />
         </label>
         <label className="block text-sm text-text-muted">
-          Check-out
+          Available until (optional)
           <input
             aria-label="Availability end date"
             type="date"
@@ -245,7 +245,8 @@ function FilterFields({
           />
         </label>
         <p className="mt-2 text-xs text-text-muted">
-          Listings must be available for every selected date.
+          Listings must be open on the start date, and on every date through
+          the end date when one is set.
         </p>
       </section>
 
@@ -288,6 +289,11 @@ function FilterFields({
 
 function PropertyCard({
   property,
+  onViewAvailability,
+}: {
+  property: PropertyRecord;
+  onViewAvailability: (propertyId: string) => void;
+}) {
   locale,
 }: {
   property: PropertyRecord;
@@ -365,6 +371,13 @@ function PropertyCard({
             / month
           </span>
         </p>
+        <button
+          type="button"
+          onClick={() => onViewAvailability(property.id)}
+          className="mt-4 w-full rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold hover:bg-surface-raised"
+        >
+          View availability
+        </button>
         <div className="mt-4 flex items-center justify-between gap-3">
           {videoCount > 0 ? (
             <span className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted">
@@ -720,6 +733,7 @@ export default function PropertiesPage() {
                 <PropertyCard
                   key={property.id}
                   property={property}
+                  onViewAvailability={handleSelect}
                   locale={locale}
                   onSelect={handleSelect}
                 />

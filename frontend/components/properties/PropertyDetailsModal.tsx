@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { BottomSheet } from '@/components/ui/BottomSheet';
+import { AvailabilityCalendar } from '@/components/properties/AvailabilityCalendar';
 import { collectPropertyVideos } from '@/lib/properties/videos';
 import { PropertyVideos } from './PropertyVideos';
 
@@ -52,6 +53,33 @@ function amenityNames(property: PropertyDetails): string[] {
       typeof amenity === 'string' ? amenity : (amenity.name ?? ''),
     )
     .filter(Boolean);
+}
+
+/** Read-only 12-month availability; renters click an open date to pick a move-in day. */
+function PropertyAvailability({ propertyId }: { propertyId: string }) {
+  const [moveIn, setMoveIn] = useState<string | null>(null);
+
+  useEffect(() => {
+    setMoveIn(null);
+  }, [propertyId]);
+
+  return (
+    <section aria-labelledby="property-availability-title" className="mt-6">
+      <h3 id="property-availability-title" className="mb-1 font-semibold">
+        Availability
+      </h3>
+      <p className="mb-3 text-sm text-text-muted" aria-live="polite">
+        {moveIn
+          ? `Selected move-in date: ${moveIn}`
+          : 'Pick an available date to choose your move-in day.'}
+      </p>
+      <AvailabilityCalendar
+        propertyId={propertyId}
+        selectedDate={moveIn}
+        onSelectDate={setMoveIn}
+      />
+    </section>
+  );
 }
 
 function PropertySummary({ property }: { property: PropertyDetails }) {
@@ -127,11 +155,17 @@ function PropertySummary({ property }: { property: PropertyDetails }) {
           </span>
         )}
       </p>
+
+      <PropertyAvailability propertyId={property.id} />
     </div>
   );
 }
 
 /**
+ * Property details, with its availability calendar, opened from a listing.
+ * On phones it is a bottom sheet that can be dismissed with a swipe down; on
+ * larger screens a centred dialog closed with the button, Escape or a click
+ * outside.
  * Property details opened from a map marker or a listing card. On phones it is a bottom sheet
  * that can be dismissed with a swipe down; on larger screens a centred dialog
  * closed with the button, Escape or a click outside.
@@ -179,7 +213,7 @@ export function PropertyDetailsModal({
         role="dialog"
         aria-modal="true"
         aria-labelledby="property-details-title"
-        className="relative max-h-[90vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5"
+        className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-border-subtle bg-surface p-5"
       >
         <PropertySummary property={property} />
         <button

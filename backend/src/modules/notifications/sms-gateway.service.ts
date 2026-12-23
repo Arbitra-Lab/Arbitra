@@ -43,4 +43,35 @@ export class SmsGatewayService {
       );
     }
   }
+
+  /**
+   * Sends a plain text message through the configured SMS gateway.
+   * Used for rent reminders and other transactional notices.
+   */
+  async sendSms(phoneNumber: string, message: string): Promise<void> {
+    const url = this.configService.get<string>('SMS_GATEWAY_URL');
+    const apiKey = this.configService.get<string>('SMS_GATEWAY_API_KEY');
+    if (!url || !apiKey) {
+      throw new ServiceUnavailableException(
+        'SMS is not configured; set SMS_GATEWAY_URL and SMS_GATEWAY_API_KEY',
+      );
+    }
+
+    try {
+      await axios.post(
+        url,
+        { to: phoneNumber, message },
+        {
+          timeout: 5000,
+          headers: { Authorization: `Bearer ${apiKey}` },
+        },
+      );
+    } catch (error) {
+      this.logger.error(
+        'SMS delivery failed',
+        error instanceof Error ? error.stack : String(error),
+      );
+      throw new ServiceUnavailableException('Unable to send SMS message');
+    }
+  }
 }
