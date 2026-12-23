@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { LogOut } from 'lucide-react';
 import Logo from '@/components/Logo';
 import { useAuth } from '@/store/authStore';
+import { useTranslation } from '@/lib/i18n';
 import type { SidebarProps } from './types';
 
 /**
@@ -20,6 +21,7 @@ export function Sidebar({
 }: SidebarProps) {
   const pathname = usePathname();
   const { logout, user } = useAuth();
+  const { t } = useTranslation();
 
   // Filter nav items based on visibility rules
   const visibleItems = navItems.filter((item) => {
@@ -50,8 +52,8 @@ export function Sidebar({
 
       {/* Sidebar Content */}
       <aside
-        className={`fixed top-0 left-0 bottom-0 w-64 backdrop-blur-xl bg-slate-900/50 border-r border-white/10 z-50 transition-transform duration-300 lg:translate-x-0 ${
-          isOpen ? 'translate-x-0' : '-translate-x-full'
+        className={`fixed top-0 bottom-0 start-0 w-64 backdrop-blur-xl bg-slate-900/50 border-e border-white/10 z-50 transition-transform duration-300 lg:translate-x-0 lg:rtl:translate-x-0 ${
+          isOpen ? 'translate-x-0' : '-translate-x-full rtl:translate-x-full'
         } flex flex-col ${className}`}
       >
         {/* Logo */}
@@ -76,17 +78,19 @@ export function Sidebar({
                     : 'text-neutral-200/70 hover:bg-white/5 hover:text-white'
                 }`}
               >
-                <div className="flex items-center space-x-3">
+                <div className="flex items-center gap-3">
                   <Icon
                     size={20}
                     className={
                       active ? 'text-brand-accent' : 'text-neutral-200/60'
                     }
                   />
-                  <span>{item.name}</span>
+                  <span>
+                    {item.translationKey ? t(item.translationKey) : item.name}
+                  </span>
                 </div>
                 {item.badge && (
-                  <span className="ml-2 inline-flex items-center justify-center h-6 w-6 rounded-full bg-red-500/20 text-red-400 text-xs font-bold">
+                  <span className="ms-2 inline-flex items-center justify-center h-6 w-6 rounded-full bg-red-500/20 text-red-400 text-xs font-bold">
                     {item.badge}
                   </span>
                 )}
@@ -99,10 +103,10 @@ export function Sidebar({
         <div className="p-4 border-t border-white/10">
           <button
             onClick={handleLogout}
-            className="flex items-center space-x-3 px-4 py-3 rounded-xl w-full text-left text-neutral-200/70 hover:bg-red-500/10 hover:text-red-400 transition-all duration-200"
+            className="flex items-center gap-3 px-4 py-3 rounded-xl w-full text-start text-neutral-200/70 hover:bg-red-500/10 hover:text-red-400 transition-all duration-200"
           >
             <LogOut size={20} />
-            <span className="text-sm font-medium">Log out</span>
+            <span className="text-sm font-medium">{t('common.logout')}</span>
           </button>
         </div>
       </aside>

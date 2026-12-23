@@ -142,6 +142,7 @@ export function ContractDashboard() {
           value={searchQuery}
           onChange={(e) => setSearchQuery(e.target.value)}
           placeholder="Search by property, contract ID, landlord, or tenant..."
+          data-shortcut-search=""
           className="w-full pl-11 pr-4 py-4 bg-white/5 border border-white/10 rounded-2xl text-sm text-white placeholder:text-neutral-200/20 outline-none focus:border-brand-accent focus:bg-white/10 focus:shadow-[0_0_20px_rgba(37,99,235,0.1)] transition-all"
         />
       </div>

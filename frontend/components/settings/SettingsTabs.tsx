@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef } from 'react';
+import { useTranslation } from '@/lib/i18n';
 
 export const SETTINGS_TABS = [
   { id: 'profile', label: 'Profile' },
@@ -8,6 +9,7 @@ export const SETTINGS_TABS = [
   { id: 'notifications', label: 'Notifications' },
   { id: 'security', label: 'Security' },
   { id: 'referrals', label: 'Referrals' },
+  { id: 'shortcuts', label: 'Shortcuts' },
 ] as const;
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]['id'];
@@ -26,6 +28,7 @@ interface SettingsTabsProps {
 
 /** Accessible tab list: arrow keys, Home and End move between tabs. */
 export function SettingsTabs({ active, onChange }: SettingsTabsProps) {
+  const { t } = useTranslation();
   const refs = useRef<Partial<Record<SettingsTabId, HTMLButtonElement | null>>>(
     {},
   );
@@ -74,7 +77,7 @@ export function SettingsTabs({ active, onChange }: SettingsTabsProps) {
                 : 'text-neutral-200/70 hover:bg-white/10 hover:text-white'
             }`}
           >
-            {tab.label}
+            {t(`settings.tabs.${tab.id}`)}
           </button>
         );
       })}
