@@ -19,6 +19,7 @@ import { ProfileSettingsPanel } from './ProfileSettingsPanel';
 import { PaymentMethodsPanel } from './PaymentMethodsPanel';
 import { SavedSearchesPanel } from './SavedSearchesPanel';
 import { ReferralsPanel } from './ReferralsPanel';
+import { HostingPreferencesPanel } from './HostingPreferencesPanel';
 import { PreferenceSwitch } from './PreferenceSwitch';
 import { ThemeSelector } from './ThemeSelector';
 import { MfaSetupPayload, ThemePreference, UserPreferences } from './types';
@@ -528,6 +529,7 @@ export function SettingsPageClient({
             <ProfileSettingsPanel accessToken={accessToken ?? null} />
           )}
           {activeTab === 'payments' && <PaymentMethodsPanel />}
+          {activeTab === 'hosting' && <HostingPreferencesPanel />}
 
           {activeTab === 'notifications' && (
             <SettingsCard

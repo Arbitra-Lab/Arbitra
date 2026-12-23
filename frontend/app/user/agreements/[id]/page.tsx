@@ -1,5 +1,6 @@
 import Link from 'next/link';
 import { ArrowLeft, Calendar, FileText, Home } from 'lucide-react';
+import { AgreementSignatureWorkflow } from '@/components/agreements/AgreementSignatureWorkflow';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -16,6 +17,8 @@ const AGREEMENT_DETAILS: Record<
     dueDate: string;
     status: string;
     image: string;
+    proposer: string;
+    beneficiary: string;
   }
 > = {
   'AGR-4921': {
@@ -25,6 +28,8 @@ const AGREEMENT_DETAILS: Record<
     status: 'Active',
     image:
       'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80',
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
   },
   'AGR-4922': {
     property: 'Downtown Loft, Unit 12',
@@ -33,6 +38,8 @@ const AGREEMENT_DETAILS: Record<
     status: 'Pending',
     image:
       'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80',
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
   },
 };
 
@@ -44,6 +51,8 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
     dueDate: 'Unavailable',
     status: 'Unknown',
     image: AGREEMENT_PREVIEW_FALLBACK,
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
   };
 
   return (
@@ -113,6 +122,12 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      <AgreementSignatureWorkflow
+        agreementId={id}
+        proposerName={agreement.proposer}
+        beneficiaryName={agreement.beneficiary}
+      />
     </div>
   );
 }
