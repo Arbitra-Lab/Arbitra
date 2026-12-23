@@ -62,7 +62,7 @@ export class AgreementTemplate {
   @Column({ name: 'usage_count', type: 'int', default: 0 })
   usageCount: number;
 
-  @Column({ name: 'approved_by', nullable: true })
+  @Column({ name: 'approved_by', type: 'uuid', nullable: true })
   approvedBy: string | null;
 
   @Column({ name: 'approved_at', type: 'datetime', nullable: true })
