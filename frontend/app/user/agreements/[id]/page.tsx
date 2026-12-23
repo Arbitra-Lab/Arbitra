@@ -1,5 +1,7 @@
 import Link from 'next/link';
 import { ArrowLeft, Calendar, FileText, Home } from 'lucide-react';
+import { AgreementNegotiation } from '@/components/agreements/AgreementNegotiation';
+import type { AgreementTerms } from '@/lib/agreements/negotiation';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -16,6 +18,7 @@ const AGREEMENT_DETAILS: Record<
     dueDate: string;
     status: string;
     image: string;
+    terms: AgreementTerms;
   }
 > = {
   'AGR-4921': {
@@ -25,6 +28,15 @@ const AGREEMENT_DETAILS: Record<
     status: 'Active',
     image:
       'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80',
+    terms: {
+      monthlyRent: 1200,
+      securityDeposit: 2400,
+      leaseDurationMonths: 12,
+      startDate: '2023-10-01',
+      paymentDueDay: 1,
+      petsAllowed: false,
+      utilitiesIncluded: false,
+    },
   },
   'AGR-4922': {
     property: 'Downtown Loft, Unit 12',
@@ -33,7 +45,26 @@ const AGREEMENT_DETAILS: Record<
     status: 'Pending',
     image:
       'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80',
+    terms: {
+      monthlyRent: 2500,
+      securityDeposit: 5000,
+      leaseDurationMonths: 12,
+      startDate: '2023-11-01',
+      paymentDueDay: 1,
+      petsAllowed: true,
+      utilitiesIncluded: true,
+    },
   },
+};
+
+const DEFAULT_TERMS: AgreementTerms = {
+  monthlyRent: 0,
+  securityDeposit: 0,
+  leaseDurationMonths: 12,
+  startDate: new Date().toISOString().slice(0, 10),
+  paymentDueDay: 1,
+  petsAllowed: false,
+  utilitiesIncluded: false,
 };
 
 export default async function AgreementDetailsPage({ params }: PageProps) {
@@ -44,6 +75,7 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
     dueDate: 'Unavailable',
     status: 'Unknown',
     image: AGREEMENT_PREVIEW_FALLBACK,
+    terms: DEFAULT_TERMS,
   };
 
   return (
@@ -113,6 +145,8 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      <AgreementNegotiation agreementId={id} fallbackTerms={agreement.terms} />
     </div>
   );
 }

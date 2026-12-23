@@ -1,5 +1,6 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
+import { Cron, CronExpression } from '@nestjs/schedule';
 import { Repository } from 'typeorm';
 import {
   RentReminder,
@@ -7,9 +8,13 @@ import {
   ReminderType,
 } from './entities/rent-reminder.entity';
 import { EmailService } from '../notifications/email.service';
+import { SmsGatewayService } from '../notifications/sms-gateway.service';
 
 /** The day-offsets at which reminders are created relative to the due date. */
 const REMINDER_OFFSETS = [7, 3, 1, 0, -1];
+
+/** The day-offsets at which SMS reminders are sent (7, 3 and 1 day before). */
+const SMS_REMINDER_OFFSETS = [7, 3, 1];
 
 @Injectable()
 export class RentReminderService {
@@ -19,19 +24,22 @@ export class RentReminderService {
     @InjectRepository(RentReminder)
     private readonly reminderRepository: Repository<RentReminder>,
     private readonly emailService: EmailService,
+    private readonly smsGatewayService: SmsGatewayService,
   ) {}
 
   /**
    * Creates a set of reminders for a rent agreement.
    *
    * Reminders are scheduled at 7 days before, 3 days before, 1 day before,
-   * on the due date, and 1 day after the due date.
+   * on the due date, and 1 day after the due date. When a phone number is
+   * given, SMS reminders are also scheduled 7, 3 and 1 day before.
    *
    * @param agreementId - The agreement identifier
    * @param tenantId - The tenant identifier
    * @param tenantEmail - The tenant's email address
    * @param dueDate - The payment due date
    * @param amount - The amount due
+   * @param tenantPhone - Optional phone number for SMS reminders
    * @returns The created RentReminder entities
    */
   async createRemindersForAgreement(
@@ -40,6 +48,7 @@ export class RentReminderService {
     tenantEmail: string,
     dueDate: Date,
     amount: number,
+    tenantPhone?: string,
   ): Promise<RentReminder[]> {
     const due = new Date(dueDate);
     const reminders: RentReminder[] = [];
@@ -59,6 +68,25 @@ export class RentReminderService {
       reminders.push(reminder);
     }
 
+    if (tenantPhone) {
+      for (const daysBefore of SMS_REMINDER_OFFSETS) {
+        reminders.push(
+          this.reminderRepository.create({
+            agreementId,
+            tenantId,
+            tenantEmail,
+            tenantPhone,
+            dueDate: due,
+            daysBefore,
+            amount,
+            type: ReminderType.SMS,
+            status: ReminderStatus.PENDING,
+            sent: false,
+          }),
+        );
+      }
+    }
+
     const saved = await this.reminderRepository.save(reminders);
 
     this.logger.log(
@@ -66,6 +94,24 @@ export class RentReminderService {
     );
 
     return saved;
+  }
+
+  /**
+   * Runs every hour and sends any reminders whose send date has arrived.
+   */
+  @Cron(CronExpression.EVERY_HOUR)
+  async handleReminderCron(): Promise<void> {
+    try {
+      const sent = await this.processPendingReminders();
+      if (sent > 0) {
+        this.logger.log(`Reminder cron sent ${sent} reminder(s)`);
+      }
+    } catch (error) {
+      this.logger.error(
+        'Reminder cron failed',
+        error instanceof Error ? error.stack : 'Unknown error',
+      );
+    }
   }
 
   /**
@@ -112,21 +158,28 @@ export class RentReminderService {
   }
 
   /**
-   * Sends a single rent reminder via email and updates its status.
+   * Sends a single rent reminder by email or SMS and updates its status.
    *
    * @param reminder - The RentReminder entity to send
    */
   async sendReminder(reminder: RentReminder): Promise<void> {
-    const subject = this.buildSubject(reminder);
-    const data = this.buildEmailData(reminder);
-
     try {
-      await this.emailService.sendNotificationEmail(
-        reminder.tenantEmail,
-        subject,
-        'rent-reminder',
-        data,
-      );
+      if (reminder.type === ReminderType.SMS) {
+        if (!reminder.tenantPhone) {
+          throw new Error('No phone number on SMS reminder');
+        }
+        await this.smsGatewayService.sendSms(
+          reminder.tenantPhone,
+          `Arbitra: ${this.buildMessage(reminder)}`,
+        );
+      } else {
+        await this.emailService.sendNotificationEmail(
+          reminder.tenantEmail,
+          this.buildSubject(reminder),
+          'rent-reminder',
+          this.buildEmailData(reminder),
+        );
+      }
 
       reminder.status = ReminderStatus.SENT;
       reminder.sent = true;
@@ -134,9 +187,7 @@ export class RentReminderService {
 
       await this.reminderRepository.save(reminder);
 
-      this.logger.log(
-        `Sent reminder ${reminder.id} to ${reminder.tenantEmail}`,
-      );
+      this.logger.log(`Sent ${reminder.type} reminder ${reminder.id}`);
     } catch (error) {
       reminder.status = ReminderStatus.FAILED;
       reminder.errorMessage =

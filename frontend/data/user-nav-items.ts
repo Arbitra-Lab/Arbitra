@@ -10,6 +10,8 @@ import {
   User,
   MessageSquare,
   BarChart3,
+  CalendarDays,
+  ClipboardCheck,
 } from 'lucide-react';
 
 export const userNavItems: navItems[] = [
@@ -27,6 +29,16 @@ export const userNavItems: navItems[] = [
     name: 'Agreements',
     href: '/user/contracts',
     icon: FileText,
+  },
+  {
+    name: 'Availability',
+    href: '/user/availability',
+    icon: CalendarDays,
+  },
+  {
+    name: 'Inspections',
+    href: '/user/inspections',
+    icon: ClipboardCheck,
   },
   {
     name: 'Transactions',
