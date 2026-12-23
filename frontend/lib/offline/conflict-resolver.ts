@@ -4,6 +4,7 @@
  */
 
 import {
+  addToSyncQueue,
   getUnresolvedConflicts,
   resolveConflict,
   type ConflictRecord,
@@ -51,10 +52,11 @@ function clientWinsStrategy(conflict: ConflictRecord): unknown {
  * Last write wins - compare timestamps and use most recent.
  */
 function lastWriteWinsStrategy(conflict: ConflictRecord): unknown {
-  const local = conflict.localVersion as { updatedAt?: string };
-  const server = conflict.serverVersion as { updatedAt?: string };
+  const local = conflict.localVersion as { updatedAt?: string } | null;
+  const server = conflict.serverVersion as { updatedAt?: string } | null;
 
-  if (!local.updatedAt || !server.updatedAt) {
+  if (!server) return conflict.localVersion;
+  if (!local?.updatedAt || !server.updatedAt) {
     return conflict.serverVersion;
   }
 
@@ -138,6 +140,18 @@ export async function resolveConflictWithStrategy(
   }
 
   const resolvedData = await handler.resolve(conflict, strategy);
+
+  // Keeping the local copy means sending it again, this time on purpose.
+  if (resolvedData !== null && resolvedData === conflict.localVersion) {
+    await addToSyncQueue({
+      action: conflict.action ?? 'update',
+      entity: conflict.entity,
+      entityId: conflict.entityId,
+      payload: conflict.localVersion,
+      force: true,
+    });
+  }
+
   await resolveConflict(conflict.id);
 
   return resolvedData;
