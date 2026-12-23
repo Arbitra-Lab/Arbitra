@@ -1,6 +1,8 @@
 //! Contract events for escrow lifecycle and timeout handling.
 use soroban_sdk::{contractevent, Address, BytesN, Env, String};
 
+use crate::types::CircuitState;
+
 #[contractevent(topics = ["escrow_timeout"])]
 pub struct EscrowTimeout {
     #[topic]
@@ -170,6 +172,65 @@ pub(crate) fn auto_released(env: &Env, escrow_id: BytesN<32>, beneficiary: Addre
     AutoReleased {
         escrow_id,
         beneficiary,
+        amount,
+    }
+    .publish(env);
+}
+
+#[contractevent(topics = ["circuit_state_changed"])]
+pub struct CircuitStateChanged {
+    #[topic]
+    pub target: Address,
+    pub from: CircuitState,
+    pub to: CircuitState,
+    pub failure_count: u32,
+}
+
+#[contractevent(topics = ["payout_deferred"])]
+pub struct PayoutDeferred {
+    #[topic]
+    pub escrow_id: BytesN<32>,
+    pub recipient: Address,
+    pub amount: i128,
+}
+
+#[contractevent(topics = ["payout_retried"])]
+pub struct PayoutRetried {
+    #[topic]
+    pub escrow_id: BytesN<32>,
+    pub recipient: Address,
+    pub amount: i128,
+}
+
+pub(crate) fn circuit_state_changed(
+    env: &Env,
+    target: Address,
+    from: CircuitState,
+    to: CircuitState,
+    failure_count: u32,
+) {
+    CircuitStateChanged {
+        target,
+        from,
+        to,
+        failure_count,
+    }
+    .publish(env);
+}
+
+pub(crate) fn payout_deferred(env: &Env, escrow_id: BytesN<32>, recipient: Address, amount: i128) {
+    PayoutDeferred {
+        escrow_id,
+        recipient,
+        amount,
+    }
+    .publish(env);
+}
+
+pub(crate) fn payout_retried(env: &Env, escrow_id: BytesN<32>, recipient: Address, amount: i128) {
+    PayoutRetried {
+        escrow_id,
+        recipient,
         amount,
     }
     .publish(env);

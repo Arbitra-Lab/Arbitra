@@ -12,10 +12,72 @@ import {
   MaxLength,
   IsUrl,
   IsInt,
+  ArrayMaxSize,
 } from 'class-validator';
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PropertyType } from '../entities/property.entity';
+import {
+  PropertyType,
+  PropertyVideoCategory,
+  PropertyVideoProvider,
+} from '../entities/property.entity';
+
+export class CreatePropertyVideoDto {
+  @ApiProperty({
+    description:
+      'Playback URL: an uploaded file URL, a YouTube/Vimeo link or a Matterport tour link',
+    example: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+  })
+  @IsNotEmpty()
+  @IsUrl({ protocols: ['https'], require_protocol: true })
+  @MaxLength(1000)
+  url: string;
+
+  @ApiProperty({
+    enum: PropertyVideoProvider,
+    example: PropertyVideoProvider.YOUTUBE,
+  })
+  @IsEnum(PropertyVideoProvider)
+  provider: PropertyVideoProvider;
+
+  @ApiProperty({
+    enum: PropertyVideoCategory,
+    example: PropertyVideoCategory.TOUR,
+  })
+  @IsEnum(PropertyVideoCategory)
+  category: PropertyVideoCategory;
+
+  @ApiPropertyOptional({ example: 'Full apartment walkthrough' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  title?: string;
+
+  @ApiPropertyOptional({ description: 'Video length in seconds', example: 95 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(86400)
+  durationSeconds?: number;
+
+  @ApiPropertyOptional({ description: 'Storage key for uploaded videos' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  storageKey?: string;
+
+  @ApiPropertyOptional({ description: 'Poster/thumbnail image URL' })
+  @IsOptional()
+  @IsUrl()
+  @MaxLength(1000)
+  thumbnailUrl?: string;
+
+  @ApiPropertyOptional({ example: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  sortOrder?: number;
+}
 
 export class CreatePropertyImageDto {
   @ApiProperty({
@@ -360,6 +422,18 @@ export class CreatePropertyDto {
   })
   @IsOptional()
   metadata?: Record<string, unknown>;
+
+  @ApiPropertyOptional({
+    description:
+      'Videos and virtual tours (uploads, YouTube, Vimeo, Matterport), e.g. a tour and a neighborhood video',
+    type: [CreatePropertyVideoDto],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @ValidateNested({ each: true })
+  @Type(() => CreatePropertyVideoDto)
+  videos?: CreatePropertyVideoDto[];
 
   // Nested DTOs
   @ApiPropertyOptional({

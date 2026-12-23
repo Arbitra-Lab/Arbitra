@@ -10,6 +10,8 @@ import {
   User,
   MessageSquare,
   BarChart3,
+  ClipboardList,
+  ReceiptText,
 } from 'lucide-react';
 
 export const userNavItems: navItems[] = [
@@ -29,9 +31,19 @@ export const userNavItems: navItems[] = [
     icon: FileText,
   },
   {
+    name: 'Applications',
+    href: '/user/applications',
+    icon: ClipboardList,
+  },
+  {
     name: 'Transactions',
     href: '/user/transactions',
     icon: Receipt,
+  },
+  {
+    name: 'Expenses',
+    href: '/user/expenses',
+    icon: ReceiptText,
   },
   {
     name: 'Disputes',

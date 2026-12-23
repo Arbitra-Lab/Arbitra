@@ -5,6 +5,8 @@ import {
   AGREEMENT_PREVIEW_FALLBACK,
   getAgreementDetails,
 } from '@/lib/agreement-details';
+import { CosignerPanel } from '@/components/cosigners/CosignerPanel';
+import { AgreementSignatureWorkflow } from '@/components/agreements/AgreementSignatureWorkflow';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -13,6 +15,54 @@ interface PageProps {
 export default async function AgreementDetailsPage({ params }: PageProps) {
   const { id } = await params;
   const agreement = getAgreementDetails(id);
+const AGREEMENT_PREVIEW_FALLBACK =
+  'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80';
+
+const AGREEMENT_DETAILS: Record<
+  string,
+  {
+    property: string;
+    monthlyRent: string;
+    dueDate: string;
+    status: string;
+    image: string;
+    proposer: string;
+    beneficiary: string;
+  }
+> = {
+  'AGR-4921': {
+    property: 'Sunset Apartments, Unit 4B',
+    monthlyRent: '$1,200',
+    dueDate: 'Oct 1, 2023',
+    status: 'Active',
+    image:
+      'https://images.unsplash.com/photo-1560518883-ce09059eeffa?auto=format&fit=crop&w=1200&q=80',
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
+  },
+  'AGR-4922': {
+    property: 'Downtown Loft, Unit 12',
+    monthlyRent: '$2,500',
+    dueDate: 'Nov 1, 2023',
+    status: 'Pending',
+    image:
+      'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80',
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
+  },
+};
+
+export default async function AgreementDetailsPage({ params }: PageProps) {
+  const { id } = await params;
+  const agreement = AGREEMENT_DETAILS[id] ?? {
+    property: 'Agreement details',
+    monthlyRent: 'Unavailable',
+    dueDate: 'Unavailable',
+    status: 'Unknown',
+    image: AGREEMENT_PREVIEW_FALLBACK,
+    proposer: 'Landlord',
+    beneficiary: 'Tenant',
+  };
 
   return (
     <div className="space-y-6">
@@ -84,6 +134,13 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
           </div>
         </div>
       </section>
+
+      <CosignerPanel agreementId={id} />
+      <AgreementSignatureWorkflow
+        agreementId={id}
+        proposerName={agreement.proposer}
+        beneficiaryName={agreement.beneficiary}
+      />
     </div>
   );
 }

@@ -1,13 +1,15 @@
 //! Core escrow lifecycle logic: creation, funding, approvals, and release.
 //! Implements checks-effects-interactions pattern for reentrancy safety.
-use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, String};
+use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, String, Vec};
 
 use crate::access::AccessControl;
+use crate::circuit_breaker::CircuitBreaker;
 use crate::dispute::DisputeHandler;
 use crate::errors::EscrowError;
 use crate::events;
 use crate::rate_limit;
 use crate::storage::EscrowStorage;
+use crate::types::{CircuitBreakerConfig, CircuitBreakerState, PendingPayout};
 use crate::types::{Escrow, EscrowStatus, ReleaseApproval, ReleaseRecord, TimeoutConfig};
 use crate::upgrade;
 
@@ -229,9 +231,15 @@ impl EscrowContract {
             ];
             EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-            // INTERACTIONS: Token transfer from escrow contract to release target
-            let token_client = token::Client::new(&env, &escrow.token);
-            token_client.transfer(&env.current_contract_address(), &release_to, &escrow.amount);
+            // INTERACTIONS: Token transfer from escrow contract to release target,
+            // guarded by the circuit breaker (deferred on failure).
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
+                &release_to,
+                escrow.amount,
+            );
         }
 
         Ok(())
@@ -285,11 +293,12 @@ impl EscrowContract {
         ];
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.depositor,
-            &escrow.amount,
+            escrow.amount,
         );
 
         events::escrow_timeout(&env, escrow_id);
@@ -371,11 +380,12 @@ impl EscrowContract {
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
         // INTERACTIONS: Token transfer from escrow contract to beneficiary
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.beneficiary,
-            &escrow.amount,
+            escrow.amount,
         );
 
         // Emit AutoReleased event
@@ -572,8 +582,7 @@ impl EscrowContract {
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
         // INTERACTIONS: Token transfer
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(&env.current_contract_address(), &recipient, &amount);
+        CircuitBreaker::payout_or_defer(&env, &escrow_id, &escrow.token, &recipient, amount);
 
         // Emit event
         events::partial_release(
@@ -674,8 +683,7 @@ impl EscrowContract {
         EscrowStorage::add_release_record(&env, &escrow_id, release_record);
 
         // INTERACTIONS: Token transfer of the tranche to the beneficiary
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(&env.current_contract_address(), &recipient, &amount);
+        CircuitBreaker::payout_or_defer(&env, &escrow_id, &escrow.token, &recipient, amount);
 
         // Emit event with running accounting
         events::partial_release(
@@ -797,24 +805,27 @@ impl EscrowContract {
         ];
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-        // INTERACTIONS: Token transfers
-        let token_client = token::Client::new(&env, &escrow.token);
+        // INTERACTIONS: Token transfers (circuit-breaker guarded)
 
         // Transfer damage amount to landlord (beneficiary)
         if damage_amount > 0 {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 &escrow.beneficiary,
-                &damage_amount,
+                damage_amount,
             );
         }
 
         // Transfer refund to tenant (depositor)
         if refund_amount > 0 {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 &escrow.depositor,
-                &refund_amount,
+                refund_amount,
             );
         }
 
@@ -1063,25 +1074,30 @@ impl EscrowContract {
         escrow.status = EscrowStatus::Released;
         EscrowStorage::save(&env, &escrow);
 
-        // INTERACTIONS: distribute funds
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        // INTERACTIONS: distribute funds (circuit-breaker guarded)
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.beneficiary,
-            &beneficiary_share,
+            beneficiary_share,
         );
         if let Some(platform_governance) = &escrow.platform_governance {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 platform_governance,
-                &governance_share,
+                governance_share,
             );
         }
         if let Some(agent_referral) = &escrow.agent_referral {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 agent_referral,
-                &agent_share,
+                agent_share,
             );
         }
 
@@ -1142,15 +1158,83 @@ impl EscrowContract {
         EscrowStorage::save(&env, &escrow);
 
         // INTERACTIONS
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.depositor,
-            &escrow.amount,
+            escrow.amount,
         );
 
         events::safety_deposit_withdrawn(&env, escrow_id, escrow.amount);
         Ok(())
+    }
+
+    // --- Circuit Breaker Functions ---
+
+    /// Get the circuit breaker guarding calls to an external contract
+    /// (e.g. a token). A contract that was never called reports `Closed`.
+    pub fn get_circuit_breaker(env: Env, target: Address) -> CircuitBreakerState {
+        CircuitBreaker::get_state(&env, &target)
+    }
+
+    /// Get the contract-level circuit breaker configuration.
+    pub fn get_circuit_breaker_config(env: Env) -> CircuitBreakerConfig {
+        CircuitBreaker::get_config(&env)
+    }
+
+    /// Set the circuit breaker configuration (system admin only).
+    ///
+    /// CHECKS:
+    /// - Caller must be system admin
+    /// - `failure_threshold` must be at least 1
+    /// - `recovery_timeout_secs` must be positive
+    pub fn set_circuit_breaker_config(
+        env: Env,
+        caller: Address,
+        config: CircuitBreakerConfig,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+
+        if config.failure_threshold == 0 || config.recovery_timeout_secs == 0 {
+            return Err(EscrowError::InvalidCircuitBreakerConfig);
+        }
+
+        CircuitBreaker::set_config(&env, &config);
+        Ok(())
+    }
+
+    /// Manually close the circuit for an external contract (system admin only).
+    /// Use once the external contract is known to be healthy again.
+    pub fn reset_circuit_breaker(
+        env: Env,
+        caller: Address,
+        target: Address,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+
+        CircuitBreaker::reset(&env, &target);
+        Ok(())
+    }
+
+    /// Get payouts of an escrow that were deferred because the token call
+    /// failed or its circuit was open.
+    pub fn get_pending_payouts(env: Env, escrow_id: BytesN<32>) -> Vec<PendingPayout> {
+        CircuitBreaker::get_pending_payouts(&env, &escrow_id)
+    }
+
+    /// Retry the deferred payouts of an escrow through the circuit breaker.
+    /// Funds only ever go to the recipients recorded when the payout was
+    /// deferred, so anyone may trigger the retry.
+    ///
+    /// Returns the number of payouts still pending after this attempt.
+    pub fn retry_pending_payouts(env: Env, escrow_id: BytesN<32>) -> Result<u32, EscrowError> {
+        if CircuitBreaker::get_pending_payouts(&env, &escrow_id).is_empty() {
+            return Err(EscrowError::NoPendingPayouts);
+        }
+        Ok(CircuitBreaker::retry_pending_payouts(&env, &escrow_id))
     }
 
     // --- Upgrade Functions ---

@@ -11,6 +11,7 @@ import {
   getLocalizedDescription,
   type LocalizedDescriptions,
 } from '@/lib/properties/descriptions';
+import { collectPropertyVideos } from '@/lib/properties/videos';
 import {
   DEFAULT_PROPERTY_FILTERS,
   filterProperties,
@@ -19,6 +20,10 @@ import {
   type PropertySearchFilters,
   type SearchableProperty,
 } from '@/lib/property-search';
+import {
+  propertyHostingBadges,
+  type PropertyHostingDetails,
+} from '@/lib/hosting-preferences';
 
 // Leaflet needs `window`, so the map is only ever loaded in the browser.
 const PropertyMap = dynamic(
@@ -36,7 +41,7 @@ const PropertyMap = dynamic(
   },
 );
 
-interface PropertyRecord extends SearchableProperty {
+interface PropertyRecord extends SearchableProperty, PropertyHostingDetails {
   id: string;
   title: string;
   description?: string | null;
@@ -50,6 +55,9 @@ interface PropertyRecord extends SearchableProperty {
   bathrooms?: number | null;
   area?: number | string | null;
   images?: Array<{ url: string; isPrimary?: boolean; sortOrder?: number }>;
+  videos?: unknown;
+  videoUrl?: string | null;
+  virtualTourUrl?: string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
 }
@@ -285,6 +293,12 @@ function PropertyCard({
   property: PropertyRecord;
   locale: SupportedLocale;
 }) {
+  onSelect,
+}: {
+  property: PropertyRecord;
+  onSelect: (propertyId: string) => void;
+}) {
+  const videoCount = collectPropertyVideos(property).length;
   const image = property.images
     ?.slice()
     .sort(
@@ -295,6 +309,7 @@ function PropertyCard({
   const location = [property.city, property.state, property.country]
     .filter(Boolean)
     .join(', ');
+  const hostingBadges = propertyHostingBadges(property);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-card">
@@ -329,12 +344,44 @@ function PropertyCard({
           )}
           {property.area != null && <span>{property.area} m²</span>}
         </div>
+        {hostingBadges.length > 0 && (
+          <ul
+            aria-label="Hosting preferences"
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            {hostingBadges.map((badge) => (
+              <li
+                key={badge}
+                className="rounded-full border border-border-subtle bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-text-muted"
+              >
+                {badge}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="mt-4 text-xl font-bold">
           {property.currency || 'USD'} {Number(property.price).toLocaleString()}
           <span className="ml-1 text-sm font-normal text-text-muted">
             / month
           </span>
         </p>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          {videoCount > 0 ? (
+            <span className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted">
+              {videoCount} video{videoCount === 1 ? '' : 's'}
+            </span>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => onSelect(property.id)}
+            aria-label={`View details for ${property.title}`}
+            className="rounded-lg border border-border-subtle px-3 py-1.5 text-sm font-semibold"
+          >
+            View details
+          </button>
+        </div>
       </div>
     </article>
   );
@@ -674,6 +721,7 @@ export default function PropertiesPage() {
                   key={property.id}
                   property={property}
                   locale={locale}
+                  onSelect={handleSelect}
                 />
               ))}
             </div>
