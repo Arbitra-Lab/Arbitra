@@ -1,5 +1,10 @@
 import Link from 'next/link';
 import { ArrowLeft, Calendar, FileText, Home } from 'lucide-react';
+import { AgreementSharePanel } from '@/components/agreements/AgreementSharePanel';
+import {
+  AGREEMENT_PREVIEW_FALLBACK,
+  getAgreementDetails,
+} from '@/lib/agreement-details';
 import { CosignerPanel } from '@/components/cosigners/CosignerPanel';
 import { AgreementSignatureWorkflow } from '@/components/agreements/AgreementSignatureWorkflow';
 
@@ -7,6 +12,9 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+export default async function AgreementDetailsPage({ params }: PageProps) {
+  const { id } = await params;
+  const agreement = getAgreementDetails(id);
 const AGREEMENT_PREVIEW_FALLBACK =
   'https://images.unsplash.com/photo-1494526585095-c41746248156?auto=format&fit=crop&w=1200&q=80';
 
@@ -58,13 +66,16 @@ export default async function AgreementDetailsPage({ params }: PageProps) {
 
   return (
     <div className="space-y-6">
-      <Link
-        href="/user"
-        className="inline-flex items-center gap-2 text-sm font-bold text-brand-accent hover:text-white transition-colors"
-      >
-        <ArrowLeft size={16} />
-        Back to dashboard
-      </Link>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <Link
+          href="/user"
+          className="inline-flex items-center gap-2 text-sm font-bold text-brand-accent hover:text-white transition-colors"
+        >
+          <ArrowLeft size={16} />
+          Back to dashboard
+        </Link>
+        <AgreementSharePanel agreementId={id} />
+      </div>
 
       <section className="overflow-hidden rounded-3xl border border-white/10 bg-white/5 shadow-xl">
         <div className="relative min-h-[300px]">
