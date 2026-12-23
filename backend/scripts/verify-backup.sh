@@ -43,7 +43,7 @@ fi
 
 echo "Starting backup verification (metadata_only=${METADATA_ONLY})..."
 
-LATEST_BACKUP=$(ls -t "$BACKUP_DIR"/backup_*.sql.gz 2>/dev/null | head -n 1 || true)
+LATEST_BACKUP=$(ls -t "$BACKUP_DIR"/backup_*.sql.gz.enc "$BACKUP_DIR"/backup_*.sql.gz 2>/dev/null | head -n 1 || true)
 
 if [[ -z "$LATEST_BACKUP" ]]; then
   echo "Error: No backup files found in $BACKUP_DIR"
@@ -57,8 +57,30 @@ if [[ ! -r "$LATEST_BACKUP" ]]; then
   exit 1
 fi
 
+# Encrypted backups (#634) are decrypted to a temp file first; everything
+# below this point operates on the plaintext .sql.gz the rest of the script
+# already expects.
+GZIP_FILE="$LATEST_BACKUP"
+DECRYPTED_TMP=""
+if [[ "$LATEST_BACKUP" == *.enc ]]; then
+  if [[ -z "${BACKUP_ENCRYPTION_KEY_BASE64:-}" ]]; then
+    echo "Error: $LATEST_BACKUP is encrypted but BACKUP_ENCRYPTION_KEY_BASE64 is not set" >&2
+    exit 1
+  fi
+  DECRYPTED_TMP="$(mktemp)"
+  if ! openssl enc -d -aes-256-cbc -pbkdf2 -salt \
+      -pass "pass:${BACKUP_ENCRYPTION_KEY_BASE64}" \
+      -in "$LATEST_BACKUP" -out "$DECRYPTED_TMP"; then
+    echo "Error: failed to decrypt $LATEST_BACKUP" >&2
+    rm -f "$DECRYPTED_TMP"
+    exit 1
+  fi
+  GZIP_FILE="$DECRYPTED_TMP"
+  trap 'rm -f "$DECRYPTED_TMP"' EXIT
+fi
+
 echo "Checking gzip integrity..."
-if ! gunzip -t "$LATEST_BACKUP"; then
+if ! gunzip -t "$GZIP_FILE"; then
   echo "Error: Backup file failed gzip integrity check"
   exit 1
 fi
@@ -94,11 +116,12 @@ cleanup() {
   echo "Cleaning up..."
   dropdb -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" "$TEMP_DB" > /dev/null 2>&1 || true
   unset PGPASSWORD
+  [[ -n "$DECRYPTED_TMP" ]] && rm -f "$DECRYPTED_TMP"
 }
 trap cleanup EXIT
 
 echo "Restoring backup to temporary database..."
-gunzip -c "$LATEST_BACKUP" | psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TEMP_DB" -v ON_ERROR_STOP=1 -q
+gunzip -c "$GZIP_FILE" | psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TEMP_DB" -v ON_ERROR_STOP=1 -q
 
 echo "Running validation queries..."
 USER_COUNT=$(psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TEMP_DB" -t -c 'SELECT COUNT(*) FROM "user"' 2>/dev/null || echo "ERROR")
