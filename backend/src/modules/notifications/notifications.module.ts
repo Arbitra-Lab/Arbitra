@@ -12,6 +12,7 @@ import { MessagingModule } from '../messaging/messaging.module';
 import { NotificationsGateway } from './notifications.gateway';
 import { NotificationsRealtimeService } from './notifications-realtime.service';
 import { SmsGatewayService } from './sms-gateway.service';
+import { NotificationDigestService } from './notification-digest.service';
 
 @Module({
   imports: [
@@ -33,6 +34,7 @@ import { SmsGatewayService } from './sms-gateway.service';
     NotificationsGateway,
     NotificationsRealtimeService,
     SmsGatewayService,
+    NotificationDigestService,
   ],
   exports: [
     NotificationsService,

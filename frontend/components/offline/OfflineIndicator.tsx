@@ -6,12 +6,14 @@
 
 import { useEffect, useState } from 'react';
 import { useOfflineStatus, useSync } from '@/lib/offline/hooks';
+import { ConflictResolutionModal } from './ConflictResolutionModal';
 import { FiWifi, FiWifiOff, FiRefreshCw, FiAlertCircle } from 'react-icons/fi';
 
 export function OfflineIndicator() {
   const { isOnline, queueSize, hasConflicts } = useOfflineStatus();
   const { sync, isSyncing, lastSyncResult } = useSync();
   const [showDetails, setShowDetails] = useState(false);
+  const [showConflicts, setShowConflicts] = useState(false);
 
   // Auto-sync when coming back online
   useEffect(() => {
@@ -64,9 +66,18 @@ export function OfflineIndicator() {
               )}
 
               {hasConflicts && (
-                <div className="flex items-center gap-2 text-red-400">
-                  <FiAlertCircle className="h-4 w-4" />
-                  <span>Conflicts detected</span>
+                <div className="flex items-center justify-between gap-2 text-red-400">
+                  <span className="flex items-center gap-2">
+                    <FiAlertCircle className="h-4 w-4" />
+                    <span>Changed elsewhere while offline</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setShowConflicts(true)}
+                    className="text-xs font-semibold text-white underline"
+                  >
+                    Review
+                  </button>
                 </div>
               )}
 
@@ -93,6 +104,11 @@ export function OfflineIndicator() {
           </div>
         )}
       </div>
+
+      <ConflictResolutionModal
+        isOpen={showConflicts}
+        onClose={() => setShowConflicts(false)}
+      />
     </div>
   );
 }

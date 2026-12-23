@@ -33,6 +33,12 @@ export interface TranslationKeys {
     transactions: string;
     profile: string;
     security: string;
+    overview: string;
+    wallet: string;
+    agreements: string;
+    disputes: string;
+    analytics: string;
+    userDashboard: string;
   };
   auth: {
     login: string;
@@ -103,6 +109,82 @@ export interface TranslationKeys {
     failed: string;
     initiated: string;
   };
+  settings: {
+    title: string;
+    subtitle: string;
+    tabs: {
+      profile: string;
+      payments: string;
+      notifications: string;
+      security: string;
+      referrals: string;
+      shortcuts: string;
+    };
+    languageRegion: string;
+    languageRegionDescription: string;
+    language: string;
+    currency: string;
+  };
+  shortcuts: {
+    title: string;
+    description: string;
+    helpTitle: string;
+    helpHint: string;
+    change: string;
+    reset: string;
+    resetAll: string;
+    pressKeys: string;
+    conflict: string;
+    categories: {
+      general: string;
+      navigation: string;
+    };
+    actions: {
+      newAgreement: string;
+      save: string;
+      search: string;
+      showHelp: string;
+      goDashboard: string;
+      goAgreements: string;
+      goTransactions: string;
+      goDisputes: string;
+      goSettings: string;
+    };
+  };
+  timeline: {
+    title: string;
+    description: string;
+    listView: string;
+    timelineView: string;
+    allTypes: string;
+    dateFrom: string;
+    dateTo: string;
+    participant: string;
+    allParticipants: string;
+    clearFilters: string;
+    noEvents: string;
+    participants: string;
+    types: {
+      agreement: string;
+      payment: string;
+      dispute: string;
+      escalation: string;
+      decision: string;
+    };
+  };
+  contacts: {
+    searchPlaceholder: string;
+    favorites: string;
+    suggested: string;
+    results: string;
+    noMatches: string;
+    addFavorite: string;
+    removeFavorite: string;
+    showHistory: string;
+    hideHistory: string;
+    agreementCount: string;
+    lastAgreement: string;
+  };
 }
 
 export const en: TranslationKeys = {
@@ -128,6 +210,12 @@ export const en: TranslationKeys = {
     noResults: 'No results found',
     error: 'Something went wrong',
     retry: 'Retry',
+    overview: 'Overview',
+    wallet: 'Wallet',
+    agreements: 'Agreements',
+    disputes: 'Disputes',
+    analytics: 'Analytics',
+    userDashboard: 'User Dashboard',
   },
   nav: {
     dashboard: 'Dashboard',
@@ -209,5 +297,85 @@ export const en: TranslationKeys = {
     completed: 'Completed',
     failed: 'Failed',
     initiated: 'Payment initiated',
+  },
+  settings: {
+    title: 'Settings & Preferences',
+    subtitle:
+      'Manage your profile, payment methods, notifications, security, referrals and keyboard shortcuts.',
+    tabs: {
+      profile: 'Profile',
+      payments: 'Payments',
+      notifications: 'Notifications',
+      security: 'Security',
+      referrals: 'Referrals',
+      shortcuts: 'Shortcuts',
+    },
+    languageRegion: 'Language & Region',
+    languageRegionDescription:
+      'Set your default language and currency. The interface updates immediately.',
+    language: 'Language',
+    currency: 'Preferred currency',
+  },
+  shortcuts: {
+    title: 'Keyboard Shortcuts',
+    description:
+      'Speed up common actions. Click "Change" and press a new key combination to customise a shortcut.',
+    helpTitle: 'Keyboard shortcuts',
+    helpHint: 'Press ? at any time to show this list. Press Esc to close.',
+    change: 'Change',
+    reset: 'Reset',
+    resetAll: 'Reset all to defaults',
+    pressKeys: 'Press keys…',
+    conflict: 'Already used by "{action}"',
+    categories: {
+      general: 'General',
+      navigation: 'Navigation',
+    },
+    actions: {
+      newAgreement: 'New agreement',
+      save: 'Save current form',
+      search: 'Focus search',
+      showHelp: 'Show keyboard shortcuts',
+      goDashboard: 'Go to dashboard',
+      goAgreements: 'Go to agreements',
+      goTransactions: 'Go to transactions',
+      goDisputes: 'Go to disputes',
+      goSettings: 'Go to settings',
+    },
+  },
+  timeline: {
+    title: 'Activity Timeline',
+    description:
+      'Agreements, payments, disputes and decisions in chronological order.',
+    listView: 'List',
+    timelineView: 'Timeline',
+    allTypes: 'All event types',
+    dateFrom: 'From',
+    dateTo: 'To',
+    participant: 'Participant',
+    allParticipants: 'All participants',
+    clearFilters: 'Clear filters',
+    noEvents: 'No events match the selected filters.',
+    participants: 'Participants',
+    types: {
+      agreement: 'Agreement',
+      payment: 'Payment',
+      dispute: 'Dispute',
+      escalation: 'Escalation',
+      decision: 'Decision',
+    },
+  },
+  contacts: {
+    searchPlaceholder: 'Search contacts by name, email or address',
+    favorites: 'Favorites',
+    suggested: 'Recent & frequent',
+    results: 'Matching contacts',
+    noMatches: 'No matching contacts',
+    addFavorite: 'Add to favorites',
+    removeFavorite: 'Remove from favorites',
+    showHistory: 'Show agreement history',
+    hideHistory: 'Hide agreement history',
+    agreementCount: '{count} past agreements',
+    lastAgreement: 'Last agreement: {date}',
   },
 };

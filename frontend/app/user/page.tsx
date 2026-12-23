@@ -1,18 +1,18 @@
 'use client';
 
-import React from 'react';
+import React, { useMemo } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import {
-  Calendar,
-  FileText,
-  ArrowUpRight,
-  TrendingUp,
-  Eye,
-} from 'lucide-react';
+import { FileText, ArrowUpRight, TrendingUp, Eye } from 'lucide-react';
 import { MicroCharts } from '@/components/dashboard/MicroCharts';
+import {
+  RentDueCard,
+  type RentDueAgreement,
+} from '@/components/dashboard/RentDueCard';
+import { getNextDueDate } from '@/lib/rent/autopay';
 import { useAuth } from '@/store/authStore';
 import { useUserAgreements } from '@/lib/query/hooks/use-agreements';
+import { CosignerStatusBadge } from '@/components/cosigners/CosignerStatusBadge';
 import { useModal } from '@/contexts/ModalContext';
 import { apiClient } from '@/lib/api-client';
 import type { AgreementSigningData } from '@/components/modals/types';
@@ -80,8 +80,38 @@ export default function UserDashboardOverview() {
 
   const { openModal } = useModal();
   const router = useRouter();
-  const { loading } = useAuth();
+  const { loading, user } = useAuth();
   const { data: apiAgreements = [] } = useUserAgreements();
+
+  const rentDue = useMemo<RentDueAgreement | null>(() => {
+    if (apiAgreements.length === 0) {
+      if (process.env.NODE_ENV === 'production') return null;
+      const dueDate = getNextDueDate(undefined, undefined);
+      return dueDate
+        ? {
+            id: mockAgreements[0].id,
+            property: mockAgreements[0].property,
+            monthlyRent: 1200,
+            dueDate,
+          }
+        : null;
+    }
+    for (const agreement of apiAgreements) {
+      if (agreement.status && agreement.status.toLowerCase() !== 'active') {
+        continue;
+      }
+      const dueDate = getNextDueDate(agreement.startDate, agreement.endDate);
+      if (dueDate && agreement.monthlyRent) {
+        return {
+          id: agreement.id,
+          property: agreement.displayTitle ?? 'Rental property',
+          monthlyRent: Number(agreement.monthlyRent),
+          dueDate,
+        };
+      }
+    }
+    return null;
+  }, [apiAgreements]);
 
   const agreements =
     apiAgreements.length > 0
@@ -161,30 +191,11 @@ export default function UserDashboardOverview() {
       {/* KPI Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
         {/* Next Payment Due */}
-        <div className="bg-white/5 backdrop-blur-sm rounded-3xl shadow-xl p-6 border border-white/10 flex flex-col justify-between group hover:border-white/20 transition-all duration-300">
-          <div className="flex items-start justify-between">
-            <div className="w-12 h-12 bg-white/5 text-rose-400 rounded-2xl flex items-center justify-center border border-white/5 group-hover:scale-110 transition-transform">
-              <Calendar size={24} strokeWidth={1.5} />
-            </div>
-            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2.5 py-1 rounded-full uppercase tracking-wider">
-              Due in 5 days
-            </span>
-          </div>
-          <div className="mt-4">
-            <p className="text-sm font-medium text-neutral-200/60 uppercase tracking-wider">
-              Next Payment Due
-            </p>
-            <div className="flex items-baseline gap-2 mt-1">
-              <h3 className="text-3xl font-bold tracking-tight text-white">
-                $1,200
-              </h3>
-              <span className="text-sm text-neutral-200/40">/mo</span>
-            </div>
-            <p className="text-sm text-neutral-200/60 mt-2 truncate">
-              Sunset Apartments, Unit 4B
-            </p>
-          </div>
-        </div>
+        <RentDueCard
+          agreement={rentDue}
+          tenantId={user?.id}
+          tenantEmail={user?.email}
+        />
 
         {/* Active Lease */}
         <div className="bg-white/5 backdrop-blur-sm rounded-3xl shadow-xl p-6 border border-white/10 flex flex-col justify-between group hover:border-white/20 transition-all duration-300">
@@ -404,6 +415,9 @@ export default function UserDashboardOverview() {
                 <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">
                   Next Due
                 </th>
+                <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px]">
+                  Co-signer
+                </th>
                 <th className="px-6 py-4 font-bold uppercase tracking-widest text-[10px] text-right">
                   Status
                 </th>
@@ -430,6 +444,9 @@ export default function UserDashboardOverview() {
                   </td>
                   <td className="px-6 py-4 text-neutral-200/60 font-medium">
                     {agreement.dueDate}
+                  </td>
+                  <td className="px-6 py-4 text-xs">
+                    <CosignerStatusBadge agreementId={agreement.id} />
                   </td>
                   <td className="px-6 py-4 text-right">
                     <div className="flex items-center justify-end gap-2">
