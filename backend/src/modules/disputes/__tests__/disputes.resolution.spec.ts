@@ -33,6 +33,9 @@ import { ResolveDisputeDto } from '../dto/resolve-dispute.dto';
 import { AddCommentDto } from '../dto/add-comment.dto';
 import { DisputeSlaService } from '../dispute-sla.service';
 import { DisputeAssignmentService } from '../dispute-assignment.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
+import { SavedDisputeSearch } from '../entities/saved-dispute-search.entity';
+import { DisputeSearchIndexService } from '../dispute-search-index.service';
 
 describe('DisputesService — resolution, evidence, comments, agreements', () => {
   let service: DisputesService;
@@ -197,6 +200,15 @@ describe('DisputesService — resolution, evidence, comments, agreements', () =>
                 fn(),
             ),
           },
+        },
+        {
+          provide: getRepositoryToken(SavedDisputeSearch),
+          useValue: { find: jest.fn(), findOne: jest.fn(), create: jest.fn(), save: jest.fn(), remove: jest.fn() },
+        },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
+        {
+          provide: DisputeSearchIndexService,
+          useValue: { isEnabled: jest.fn().mockReturnValue(false), search: jest.fn().mockResolvedValue([]) },
         },
       ],
     }).compile();

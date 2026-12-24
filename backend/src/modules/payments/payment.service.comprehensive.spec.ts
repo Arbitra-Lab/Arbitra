@@ -27,6 +27,7 @@ import { IdempotencyService } from '../../common/idempotency';
 import { FraudHooksService } from '../fraud/fraud-hooks.service';
 import { LedgerService } from './ledger.service';
 import { FeeService } from '../fees/fee.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 
 // ─── Mock Factories (fresh per test) ────────────────────────────────────────
 
@@ -163,6 +164,7 @@ describe('PaymentService – edge cases & isolation', () => {
         { provide: FraudHooksService, useValue: mockFraud },
         { provide: LedgerService, useValue: mockLedger },
         { provide: FeeService, useValue: mockFee },
+        { provide: EventEmitter2, useValue: { emit: jest.fn() } },
       ],
     }).compile();
 

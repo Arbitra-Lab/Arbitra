@@ -86,10 +86,7 @@ export function registerGracefulShutdown(
     try {
       await options.onShutdownStart?.();
       await options.beforeAppClose?.();
-      await app.close();
-      clearTimeout(forceExitTimer);
-      logger.log('Application closed successfully');
-      process.exit(0);
+
       if (options.server) {
         await Promise.race([closeServer(options.server), deadline]);
         logger.log('HTTP server stopped accepting connections');

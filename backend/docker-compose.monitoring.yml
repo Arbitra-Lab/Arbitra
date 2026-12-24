@@ -8,11 +8,17 @@ services:
     ports:
       - "9090:9090"
     volumes:
-      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      # Mount the whole directory, not just prometheus.yml: rule_files
+      # (alerts.yml, redis-sentinel-alerts.yml, capacity-planning-rules.yml)
+      # live alongside it and were not being loaded otherwise.
+      - ./monitoring/prometheus:/etc/prometheus
       - prometheus-data:/prometheus
     command:
       - '--config.file=/etc/prometheus/prometheus.yml'
       - '--storage.tsdb.path=/prometheus'
+      # 90-day retention (#658): the capacity-planning dashboard's trend
+      # lines need this much history; Prometheus's own default is 15d.
+      - '--storage.tsdb.retention.time=90d'
     networks:
       - monitoring
 

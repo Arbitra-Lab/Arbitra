@@ -104,6 +104,8 @@ describe('DisputesController', () => {
       const mockResult = {
         disputes: [mockDispute],
         total: 1,
+        page: 1,
+        limit: 10,
       };
 
       jest.spyOn(service, 'findAll').mockResolvedValue(mockResult);

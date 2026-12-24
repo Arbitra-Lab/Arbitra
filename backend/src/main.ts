@@ -26,15 +26,14 @@ import { LoggingInterceptor } from './common/interceptors/logging.interceptor';
 import { RateLimitInterceptor } from './common/interceptors/rate-limit.interceptor';
 import { ConfigService } from '@nestjs/config';
 import { LoggerService } from './common/services/logger.service';
-import { registerGracefulShutdown } from './config/graceful-shutdown';
-import { HealthService } from './health/health.service';
-import { QueueManagementService } from './modules/queues/services/queue-management.service';
 import {
   DrainableQueue,
   ShutdownServer,
   registerGracefulShutdown,
 } from './config/graceful-shutdown';
 import { ShutdownState } from './config/shutdown-state';
+import { HealthService } from './health/health.service';
+import { QueueManagementService } from './modules/queues/services/queue-management.service';
 import { RedisConnectionFactory } from './common/redis/redis-connection.factory';
 import { getQueueToken } from '@nestjs/bull';
 import {
@@ -43,6 +42,8 @@ import {
 } from './modules/queues/queues.constants';
 
 const bootstrapLogger = new Logger('Bootstrap');
+let isShuttingDown = false;
+let activeConnections = 0;
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
@@ -232,23 +233,14 @@ async function bootstrap() {
     });
   });
 
-  const shutdownTimeoutMs = parseInt(
+  const configuredTimeout = parseInt(
     process.env.GRACEFUL_SHUTDOWN_TIMEOUT || '30000',
     10,
   );
-
-  const closeHttpServer = async () => {
-    await new Promise<void>((resolve, reject) => {
-      server.close((error?: Error) => {
-        if (error) {
-          reject(error);
-          return;
-        }
-        resolve();
-      });
-    });
-    bootstrapLogger.log('HTTP server closed');
-  };
+  const shutdownTimeoutMs =
+    Number.isFinite(configuredTimeout) && configuredTimeout > 0
+      ? configuredTimeout
+      : 30_000;
 
   const waitForActiveConnections = async () => {
     const startTime = Date.now();
@@ -291,32 +283,6 @@ async function bootstrap() {
     }
   };
 
-  registerGracefulShutdown(app, {
-    logger: bootstrapLogger,
-    timeoutMs: shutdownTimeoutMs,
-    onShutdownStart: () => {
-      if (isShuttingDown) {
-        return;
-      }
-      isShuttingDown = true;
-      bootstrapLogger.log('Marking application as shutting down');
-
-      try {
-        const healthService = app.get(HealthService, { strict: false });
-        healthService?.setShuttingDown?.(true);
-      } catch (error) {
-        bootstrapLogger.warn(
-          `Unable to mark health service as shutting down: ${
-            error instanceof Error ? error.message : String(error)
-          }`,
-        );
-      }
-    },
-    beforeAppClose: async () => {
-      await closeHttpServer();
-      await waitForActiveConnections();
-      await drainQueues();
-    },
   const queues = [...WORKER_QUEUE_NAMES, DEAD_LETTER_QUEUE_NAME]
     .map((name) => {
       try {
@@ -349,22 +315,35 @@ async function bootstrap() {
     },
   ];
 
-  const configuredTimeout = parseInt(
-    process.env.GRACEFUL_SHUTDOWN_TIMEOUT || '30000',
-    10,
-  );
-  const timeoutMs =
-    Number.isFinite(configuredTimeout) && configuredTimeout > 0
-      ? configuredTimeout
-      : 30_000;
-
   const shutdown = registerGracefulShutdown(app, {
     state: app.get(ShutdownState),
     logger: bootstrapLogger,
-    timeoutMs,
+    timeoutMs: shutdownTimeoutMs,
     server: server as ShutdownServer,
     queues,
     checkpoints,
+    onShutdownStart: () => {
+      if (isShuttingDown) {
+        return;
+      }
+      isShuttingDown = true;
+      bootstrapLogger.log('Marking application as shutting down');
+
+      try {
+        const healthService = app.get(HealthService, { strict: false });
+        healthService?.setShuttingDown?.(true);
+      } catch (error) {
+        bootstrapLogger.warn(
+          `Unable to mark health service as shutting down: ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    },
+    beforeAppClose: async () => {
+      await waitForActiveConnections();
+      await drainQueues();
+    },
   });
 
   process.on('uncaughtException', (error) => {

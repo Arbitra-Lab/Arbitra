@@ -15,6 +15,9 @@ import { AnalyticsRollupWatermark } from './entities/analytics-rollup-watermark.
 import { User } from '../users/entities/user.entity';
 import { Payment } from '../payments/entities/payment.entity';
 import { Dispute } from '../disputes/entities/dispute.entity';
+import { Arbiter } from '../disputes/entities/arbiter.entity';
+import { DisputeVote } from '../disputes/entities/dispute-vote.entity';
+import { RentAgreement } from '../rent/entities/rent-contract.entity';
 import { MonitoringModule } from '../monitoring/monitoring.module';
 import { AnalyticsEventPublisher } from './realtime/analytics-event.publisher';
 import { RealtimeAnalyticsService } from './realtime/realtime-analytics.service';
@@ -22,12 +25,6 @@ import { RealtimeAnalyticsGateway } from './realtime/realtime-analytics.gateway'
 import { AnomalyDetectorService } from './realtime/anomaly-detector.service';
 import { RealtimeValidationService } from './realtime/realtime-validation.service';
 import { RealtimeAnalyticsController } from './realtime/realtime-analytics.controller';
-import { Arbiter } from '../disputes/entities/arbiter.entity';
-import { Dispute } from '../disputes/entities/dispute.entity';
-import { DisputeVote } from '../disputes/entities/dispute-vote.entity';
-import { Payment } from '../payments/entities/payment.entity';
-import { RentAgreement } from '../rent/entities/rent-contract.entity';
-import { User } from '../users/entities/user.entity';
 
 @Module({
   imports: [
@@ -39,11 +36,8 @@ import { User } from '../users/entities/user.entity';
       User,
       Payment,
       Dispute,
-      Dispute,
       DisputeVote,
       RentAgreement,
-      Payment,
-      User,
       Arbiter,
     ]),
     ScheduleModule.forRoot(),
@@ -61,6 +55,7 @@ import { User } from '../users/entities/user.entity';
   controllers: [AnalyticsController, RealtimeAnalyticsController],
   providers: [
     AnalyticsService,
+    AdminAnalyticsService,
     AnalyticsRollupService,
     AnalyticsEventPublisher,
     RealtimeAnalyticsService,
@@ -70,12 +65,10 @@ import { User } from '../users/entities/user.entity';
   ],
   exports: [
     AnalyticsService,
+    AdminAnalyticsService,
     AnalyticsRollupService,
     AnalyticsEventPublisher,
     RealtimeAnalyticsService,
   ],
-  controllers: [AnalyticsController],
-  providers: [AnalyticsService, AdminAnalyticsService, AnalyticsRollupService],
-  exports: [AnalyticsService, AdminAnalyticsService, AnalyticsRollupService],
 })
 export class AnalyticsModule {}

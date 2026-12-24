@@ -210,6 +210,7 @@ describe('registerGracefulShutdown', () => {
       .mockImplementation((() => undefined) as typeof process.exit);
 
     const shutdown = registerGracefulShutdown(app, {
+      state: new ShutdownState(),
       logger: new Logger('TestShutdown'),
       onShutdownStart,
       beforeAppClose,

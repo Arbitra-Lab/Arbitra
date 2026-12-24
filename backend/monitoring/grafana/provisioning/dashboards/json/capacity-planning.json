@@ -1,0 +1,66 @@
+{
+  "title": "Capacity Planning (#658)",
+  "uid": "arbitra-capacity-planning",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "refresh": "5m",
+  "time": { "from": "now-90d", "to": "now+7d" },
+  "panels": [
+    {
+      "id": 1,
+      "title": "CPU usage: 90-day trend + 7-day forecast",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "percentunit", "custom": { "drawStyle": "line" } }, "overrides": [] },
+      "thresholds": { "mode": "absolute", "steps": [{ "value": null, "color": "green" }, { "value": 0.8, "color": "red" }] },
+      "targets": [
+        { "expr": "capacity:cpu:utilization_ratio", "legendFormat": "actual" },
+        { "expr": "predict_linear(process_cpu_seconds_total[6h], 7 * 24 * 3600 - (time() - timestamp(process_cpu_seconds_total)))", "legendFormat": "forecast (7d ahead)" }
+      ]
+    },
+    {
+      "id": 2,
+      "title": "Memory usage: 90-day trend + 7-day forecast (ceiling 1.5GB)",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+      "fieldConfig": { "defaults": { "unit": "bytes" }, "overrides": [] },
+      "targets": [
+        { "expr": "capacity:memory:utilization_bytes", "legendFormat": "actual" },
+        { "expr": "capacity:memory:forecast_7d_bytes", "legendFormat": "forecast (7d ahead)" }
+      ]
+    },
+    {
+      "id": 3,
+      "title": "Disk usage: 90-day trend + 7-day forecast",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [
+        { "expr": "capacity:disk:utilization_ratio", "legendFormat": "actual" },
+        { "expr": "capacity:disk:forecast_7d_ratio", "legendFormat": "forecast (7d ahead)" }
+      ]
+    },
+    {
+      "id": 4,
+      "title": "DB connection pool: 90-day trend + 7-day forecast",
+      "type": "timeseries",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+      "fieldConfig": { "defaults": { "unit": "percentunit" }, "overrides": [] },
+      "targets": [
+        { "expr": "capacity:db_connections:utilization_ratio", "legendFormat": "actual" },
+        { "expr": "capacity:db_connections:forecast_7d_ratio", "legendFormat": "forecast (7d ahead)" }
+      ]
+    },
+    {
+      "id": 5,
+      "title": "Resources projected to exceed 80% within 7 days",
+      "type": "table",
+      "gridPos": { "h": 6, "w": 24, "x": 0, "y": 16 },
+      "targets": [
+        { "expr": "ALERTS{alertname=~\"CapacityForecast.*\"}", "format": "table", "instant": true }
+      ],
+      "description": "Backed by the CapacityForecast* alert rules (capacity-planning-rules.yml); each alert's `scaling_recommendation` annotation gives the concrete action to take."
+    }
+  ]
+}

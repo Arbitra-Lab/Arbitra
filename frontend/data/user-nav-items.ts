@@ -44,6 +44,8 @@ export const userNavItems: navItems[] = [
     name: 'Inspections',
     href: '/user/inspections',
     icon: ClipboardCheck,
+  },
+  {
     name: 'Applications',
     href: '/user/applications',
     icon: ClipboardList,
