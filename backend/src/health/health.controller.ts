@@ -75,6 +75,12 @@ export class HealthController {
         .status(this.determineHttpStatus(enhancedResult.status))
         .json(enhancedResult);
     } catch (error) {
+      if (this.healthService.isShuttingDown()) {
+        return res
+          .status(HttpStatus.SERVICE_UNAVAILABLE)
+          .json(this.healthService.getShutdownResult(true));
+      }
+
       const degradedResult = this.healthService.handlePartialFailure(
         error,
         includeDetails,

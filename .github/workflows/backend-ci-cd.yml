@@ -79,9 +79,17 @@ jobs:
       - name: Upload coverage to Codecov
         uses: codecov/codecov-action@v4
         with:
-          files: ./backend/coverage/coverage-final.json
+          files: ./backend/coverage/lcov.info
           flags: backend
           fail_ci_if_error: false
+
+      - name: Upload coverage HTML report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage-html
+          path: backend/coverage/
+          retention-days: 7
 
   build:
     name: Build

@@ -15,6 +15,7 @@ import {
   IsDateString,
   IsString,
   IsEmail,
+  Matches,
   Min,
 } from 'class-validator';
 import { Type } from 'class-transformer';
@@ -66,6 +67,12 @@ export class CreateRemindersDto {
 
   @IsEmail()
   tenantEmail: string;
+
+  /** Optional phone number (E.164); when set, SMS reminders are scheduled too. */
+  @IsOptional()
+  @IsString()
+  @Matches(/^\+?[1-9]\d{6,14}$/)
+  tenantPhone?: string;
 
   @IsDateString()
   dueDate: string;
@@ -154,6 +161,7 @@ export class RentController {
       dto.tenantEmail,
       new Date(dto.dueDate),
       dto.amount,
+      dto.tenantPhone,
     );
   }
 

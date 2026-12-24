@@ -266,7 +266,8 @@ export class StorageService {
     );
   }
 
-  private getPublicUrl(key: string): string {
+  /** Public (CDN or bucket) URL for a stored object, e.g. a listing video. */
+  getPublicUrl(key: string): string {
     if (this.cdnBaseUrl) {
       return `${this.cdnBaseUrl}/${key}`;
     }

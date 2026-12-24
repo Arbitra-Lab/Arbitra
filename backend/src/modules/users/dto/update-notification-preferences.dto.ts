@@ -1,12 +1,14 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   IsBoolean,
   IsIn,
   IsObject,
+  IsOptional,
   IsString,
   ValidateNested,
 } from 'class-validator';
+import { GranularNotificationPreferences } from '../../notifications/notification-preferences.util';
 
 class EmailNotificationPreferencesDto {
   @ApiProperty()
@@ -48,6 +50,32 @@ class NotificationPreferencesDto {
   @ApiProperty()
   @IsBoolean()
   inAppSummary: boolean;
+
+  @ApiPropertyOptional({
+    description:
+      'Granular settings: matrix[eventType][channel][urgency] booleans, ' +
+      'quietHours { enabled, start, end, timezone } and digest { frequency }. ' +
+      'Unknown keys and malformed values are dropped and fall back to defaults.',
+    example: {
+      matrix: {
+        payment: {
+          email: { critical: true, high: true, medium: true, low: false },
+          sms: { critical: true, high: false, medium: false, low: false },
+          push: { critical: true, high: true, medium: true, low: true },
+        },
+      },
+      quietHours: {
+        enabled: true,
+        start: '22:00',
+        end: '07:00',
+        timezone: 'Africa/Lagos',
+      },
+      digest: { frequency: 'daily' },
+    },
+  })
+  @IsOptional()
+  @IsObject()
+  granular?: GranularNotificationPreferences;
 }
 
 export class UpdateNotificationPreferencesDto {

@@ -43,4 +43,22 @@ pub enum DataKey {
     ActiveRenewals,
     // Gas optimisation metrics (keyed by operation name string)
     GasMetrics(String),
+    // State migration framework keys
+    SchemaVersion,
+    MigrationPlan(u64),
+    MigrationRecord(u64),
+    MigrationCount,
+    MigrationHistory,
+    ActiveMigration,
+    MigrationSnapshot(u64, u32),
+    MigrationSnapshotMeta(u64),
+    MigrationValidationResult(u64),
+    MigrationCheckpoint(u64),
+    MigratedEntry(u64, String),
+    LegacyAgreementV1(String),
+    LegacyAgreementBackup(u64, String),
+    AgreementBackup(u64, String),
+    ContractStateBackup(u64),
+    SchemaRecordStore(String),
+    SchemaRecordBackup(u64, String),
 }

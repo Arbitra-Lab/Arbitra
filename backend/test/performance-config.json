@@ -8,7 +8,8 @@
       "duration": 10,
       "expectedMaxP99": 100,
       "expectedMinRPS": 500,
-      "description": "Basic health check under high load"
+      "description": "Basic health check under high load",
+      "regressionSuite": true
     },
     {
       "name": "Detailed Health Check",
@@ -18,7 +19,8 @@
       "duration": 8,
       "expectedMaxP99": 200,
       "expectedMinRPS": 100,
-      "description": "Comprehensive health check with database connectivity"
+      "description": "Comprehensive health check with database connectivity",
+      "regressionSuite": true
     },
     {
       "name": "API Documentation Serving",
@@ -28,7 +30,8 @@
       "duration": 5,
       "expectedMaxP99": 500,
       "expectedMinRPS": 50,
-      "description": "OpenAPI specification serving performance"
+      "description": "OpenAPI specification serving performance",
+      "regressionSuite": true
     },
     {
       "name": "Security Policy Access",
@@ -38,7 +41,8 @@
       "duration": 3,
       "expectedMaxP99": 50,
       "expectedMinRPS": 200,
-      "description": "Security policy file access"
+      "description": "Security policy file access",
+      "regressionSuite": true
     },
     {
       "name": "Authentication Load Test",

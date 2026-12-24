@@ -11,6 +11,7 @@ import { Request } from 'express';
 import { RateLimitService } from '../services/rate-limit.service';
 import { AbuseDetectionService } from '../services/abuse-detection.service';
 import { RateLimitAnalyticsService } from '../services/rate-limit-analytics.service';
+import { FingerprintService } from '../services/fingerprint.service';
 import { UserTier, EndpointCategory } from '../types/rate-limit.types';
 import { UserRole } from '../../users/entities/user.entity';
 import {
@@ -36,6 +37,7 @@ export class RateLimitGuard implements CanActivate {
     private readonly rateLimitService: RateLimitService,
     private readonly abuseDetectionService: AbuseDetectionService,
     private readonly analyticsService: RateLimitAnalyticsService,
+    private readonly fingerprintService: FingerprintService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
@@ -89,6 +91,31 @@ export class RateLimitGuard implements CanActivate {
       }
 
       await this.abuseDetectionService.recordRequest(identifier, ipAddress);
+
+      const fingerprint = this.fingerprintService.build(request);
+      const fingerprintAnomaly =
+        await this.abuseDetectionService.detectFingerprintAnomaly(
+          identifier,
+          fingerprint.hash,
+        );
+
+      if (fingerprintAnomaly.requireCaptcha) {
+        await this.analyticsService.recordAbuseDetection(identifier);
+        await this.analyticsService.recordRequest(
+          identifier,
+          true,
+          Date.now() - startTime,
+        );
+
+        throw new HttpException(
+          {
+            statusCode: HttpStatus.TOO_MANY_REQUESTS,
+            message: 'Suspicious activity detected - verification required',
+            requireCaptcha: true,
+          },
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
 
       const abuseResult = await this.abuseDetectionService.detectAbuse(
         identifier,

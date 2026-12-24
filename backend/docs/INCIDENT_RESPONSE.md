@@ -740,7 +740,7 @@ kubectl top pods -l app=arbitra-backend
    ```
 3. Increase pool size if needed (temporary):
    ```bash
-   kubectl set env deployment/arbitra-backend DB_POOL_SIZE=20
+   kubectl set env deployment/arbitra-backend DB_POOL_MAX=30
    ```
 4. Identify and fix the root cause (missing transaction cleanup, unclosed connections)
 

@@ -1,0 +1,55 @@
+coverage:
+  precision: 2
+  round: down
+  range: "70...100"
+  status:
+    project:
+      default: false
+      backend:
+        target: 80%
+        threshold: 1%
+        flags:
+          - backend
+        paths:
+          - backend/
+      frontend:
+        target: 80%
+        threshold: 1%
+        flags:
+          - frontend
+        paths:
+          - frontend/
+      contracts:
+        target: 80%
+        threshold: 1%
+        flags:
+          - contracts
+        paths:
+          - contract/
+    patch:
+      default:
+        target: 80%
+        threshold: 1%
+        informational: false
+
+flags:
+  backend:
+    paths:
+      - backend/
+    carryforward: true
+  frontend:
+    paths:
+      - frontend/
+    carryforward: true
+  contracts:
+    paths:
+      - contract/
+    carryforward: true
+
+comment:
+  layout: "header, diff, flags, files, footer"
+  behavior: default
+  require_changes: false
+
+github_checks:
+  annotations: true

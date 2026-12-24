@@ -2,12 +2,14 @@
 
 import React, { useState } from 'react';
 import dynamic from 'next/dynamic';
-import { Menu, Search, User } from 'lucide-react';
+import { Keyboard, Menu, Search, User } from 'lucide-react';
 import { NotificationBell } from '@/components/notifications';
 import { Sidebar } from '@/components/user-dashboard';
 import { userNavItems } from '@/data/user-nav-items';
 import { ClientErrorBoundary } from '@/components/error/ClientErrorBoundary';
 import { useAuth } from '@/store/authStore';
+import { useTranslation } from '@/lib/i18n';
+import { useShortcutStore } from '@/lib/shortcuts';
 
 const WalletConnectButton = dynamic(
   () => import('@/components/auth/WalletConnectButton'),
@@ -21,6 +23,8 @@ export default function UserDashboardLayout({
 }) {
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const { walletAddress, loading } = useAuth();
+  const { t } = useTranslation();
+  const openShortcutHelp = useShortcutStore((state) => state.openHelp);
 
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-900 via-brand-blue-dark to-slate-900 font-sans text-white flex flex-col lg:flex-row">
@@ -32,15 +36,15 @@ export default function UserDashboardLayout({
       />
 
       {/* Main Content Area */}
-      <div className="flex-1 lg:ml-64 flex flex-col min-w-0">
+      <div className="flex-1 lg:ms-64 flex flex-col min-w-0">
         {/* Top Header */}
         <header className="sticky top-0 z-30 backdrop-blur-xl bg-slate-900/80 border-b border-white/10">
           <div className="h-20 px-4 sm:px-6 lg:px-8 flex items-center justify-between">
             {/* Left Section - Mobile Toggle & Title */}
-            <div className="flex items-center space-x-4">
+            <div className="flex items-center gap-4">
               <button
                 onClick={() => setIsSidebarOpen(true)}
-                className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 -ml-2 text-brand-accent hover:bg-white/10 rounded-xl transition-colors"
+                className="lg:hidden min-h-[44px] min-w-[44px] flex items-center justify-center p-2 -ms-2 text-brand-accent hover:bg-white/10 rounded-xl transition-colors"
                 aria-label="Open sidebar"
               >
                 <Menu size={24} />
@@ -48,26 +52,38 @@ export default function UserDashboardLayout({
 
               <div className="hidden sm:block">
                 <h1 className="text-xl font-bold tracking-tight text-white">
-                  User Dashboard
+                  {t('nav.userDashboard')}
                 </h1>
               </div>
             </div>
 
             {/* Right Section - Search, Wallet, Profile */}
-            <div className="flex items-center space-x-3 sm:space-x-4">
+            <div className="flex items-center gap-3 sm:gap-4">
               <div className="hidden md:flex relative w-64">
                 <Search
-                  className="absolute left-3 top-1/2 -translate-y-1/2 text-brand-accent/60"
+                  className="absolute start-3 top-1/2 -translate-y-1/2 text-brand-accent/60"
                   size={18}
                 />
                 <input
                   type="text"
-                  placeholder="Search..."
-                  className="w-full pl-10 pr-4 py-2 bg-white/5 border border-white/10 rounded-full text-sm text-white placeholder:text-brand-accent/40 focus:outline-none focus:ring-2 focus:ring-brand-accent/50 transition-all"
+                  placeholder={`${t('common.search')}...`}
+                  aria-label={t('common.search')}
+                  data-shortcut-search=""
+                  className="w-full ps-10 pe-4 py-2 bg-white/5 border border-white/10 rounded-full text-sm text-white placeholder:text-brand-accent/40 focus:outline-none focus:ring-2 focus:ring-brand-accent/50 transition-all"
                 />
               </div>
               <button className="md:hidden p-2 text-brand-accent hover:bg-white/10 rounded-full transition-colors">
                 <Search size={20} />
+              </button>
+
+              <button
+                type="button"
+                onClick={openShortcutHelp}
+                title={t('shortcuts.helpTitle')}
+                aria-label={t('shortcuts.helpTitle')}
+                className="hidden md:flex p-2 text-brand-accent hover:bg-white/10 rounded-full transition-colors"
+              >
+                <Keyboard size={20} />
               </button>
 
               <NotificationBell

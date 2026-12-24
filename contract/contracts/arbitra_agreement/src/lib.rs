@@ -13,6 +13,7 @@ mod agreement;
 mod errors;
 mod events;
 mod gas_optimization;
+mod migration;
 mod multi_sig;
 mod multi_token;
 mod rate_limit;
@@ -63,6 +64,17 @@ pub use errors::AgreementError;
 pub use gas_optimization::{
     estimate_gas_cost, get_gas_metrics, optimize_operation, GasMetrics, OperationType,
     OptimizationSuggestion,
+};
+pub use migration::{
+    commit_migration, get_active_migration, get_legacy_agreement, get_migration_checkpoint,
+    get_migration_history, get_migration_plan, get_migration_record, get_migration_snapshot_entry,
+    get_migration_snapshot_meta, get_schema_record, get_schema_version, get_validation_report,
+    migrate_agreements_batch, plan_migration, rollback_migration, run_typed_transform,
+    snapshot_state, store_legacy_agreement, transform_records_batch, validate_migration,
+    AgreementV1ToV2Migration, LegacyAgreementV1, MigrationCheckpoint, MigrationPlan,
+    MigrationRecord, MigrationSnapshotMeta, MigrationStatus, MigrationStepKind, MigrationSummary,
+    SchemaMigration, SchemaRecord, SnapshotEntry, TransformDefaults, ValidationCheckKind,
+    ValidationCheckResult, ValidationReport,
 };
 pub use multi_token::{
     add_supported_token, convert_amount, get_exchange_rate, get_supported_tokens,
@@ -1194,5 +1206,191 @@ impl Contract {
         operation: OperationType,
     ) -> Result<OptimizationSuggestion, AgreementError> {
         gas_optimization::optimize_operation(env, operation)
+    }
+
+    // ─── State Migration Framework ────────────────────────────────────────────
+
+    /// Return the currently active storage schema version (defaults to `1`).
+    pub fn get_schema_version(env: Env) -> u32 {
+        migration::get_schema_version(&env)
+    }
+
+    /// Store a legacy V1 agreement record prior to running a schema migration.
+    pub fn store_legacy_agreement(
+        env: Env,
+        caller: Address,
+        legacy: LegacyAgreementV1,
+    ) -> Result<(), AgreementError> {
+        migration::store_legacy_agreement(&env, caller, legacy)
+    }
+
+    /// Retrieve a legacy V1 agreement record by ID if present.
+    pub fn get_legacy_agreement(env: Env, agreement_id: String) -> Option<LegacyAgreementV1> {
+        migration::get_legacy_agreement(&env, agreement_id)
+    }
+
+    /// Retrieve a generic versioned schema record by key if present.
+    pub fn get_schema_record(env: Env, key: String) -> Option<SchemaRecord> {
+        migration::get_schema_record(&env, key)
+    }
+
+    /// Plan a new contract state migration and acquire the active migration lock.
+    pub fn plan_migration(
+        env: Env,
+        caller: Address,
+        name: String,
+        from_version: u32,
+        to_version: u32,
+        step_kind: MigrationStepKind,
+        description: String,
+        auto_rollback: bool,
+        notes: String,
+    ) -> Result<u64, AgreementError> {
+        migration::plan_migration(
+            &env,
+            caller,
+            name,
+            from_version,
+            to_version,
+            step_kind,
+            description,
+            auto_rollback,
+            notes,
+        )
+    }
+
+    /// Capture a SHA-256 checksummed pre-migration snapshot before mutating state.
+    pub fn snapshot_state(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        entries: Vec<SchemaRecord>,
+    ) -> Result<MigrationSnapshotMeta, AgreementError> {
+        migration::snapshot_state(&env, caller, migration_id, entries)
+    }
+
+    /// Transform a batch of legacy V1 agreements to the V2 `RentAgreement` schema.
+    pub fn migrate_agreements_batch(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        agreement_ids: Vec<String>,
+        defaults: TransformDefaults,
+        batch_size: u32,
+    ) -> Result<MigrationCheckpoint, AgreementError> {
+        migration::migrate_agreements_batch(
+            &env,
+            caller,
+            migration_id,
+            agreement_ids,
+            defaults,
+            batch_size,
+        )
+    }
+
+    /// Transform and/or refactor generic versioned schema records in a batch.
+    pub fn transform_records_batch(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        old_records: Vec<SchemaRecord>,
+        new_records: Vec<SchemaRecord>,
+    ) -> Result<MigrationCheckpoint, AgreementError> {
+        migration::transform_records_batch(&env, caller, migration_id, old_records, new_records)
+    }
+
+    /// Validate migrated state, snapshot integrity, and domain invariants.
+    pub fn validate_migration(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        agreement_ids: Vec<String>,
+        expected_count: u32,
+        expected_post_checksum: Option<Bytes>,
+    ) -> Result<ValidationReport, AgreementError> {
+        migration::validate_migration(
+            &env,
+            caller,
+            migration_id,
+            agreement_ids,
+            expected_count,
+            expected_post_checksum,
+        )
+    }
+
+    /// Commit a validated migration and advance the active schema version.
+    pub fn commit_migration(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        legacy_ids_to_prune: Vec<String>,
+    ) -> Result<MigrationSummary, AgreementError> {
+        migration::commit_migration(&env, caller, migration_id, legacy_ids_to_prune)
+    }
+
+    /// Roll back a migration to its verified pre-migration snapshot state.
+    pub fn rollback_migration(
+        env: Env,
+        caller: Address,
+        migration_id: u64,
+        reason: String,
+    ) -> Result<MigrationSummary, AgreementError> {
+        migration::rollback_migration(&env, caller, migration_id, reason)
+    }
+
+    /// Get metadata for a migration plan.
+    pub fn get_migration_plan(
+        env: Env,
+        migration_id: u64,
+    ) -> Result<MigrationPlan, AgreementError> {
+        migration::get_migration_plan(&env, migration_id)
+    }
+
+    /// Get the audit record for a migration.
+    pub fn get_migration_record(
+        env: Env,
+        migration_id: u64,
+    ) -> Result<MigrationRecord, AgreementError> {
+        migration::get_migration_record(&env, migration_id)
+    }
+
+    /// Get the resumable batch checkpoint for a migration, if any.
+    pub fn get_migration_checkpoint(env: Env, migration_id: u64) -> Option<MigrationCheckpoint> {
+        migration::get_migration_checkpoint(&env, migration_id)
+    }
+
+    /// Get snapshot metadata for a migration.
+    pub fn get_migration_snapshot_meta(
+        env: Env,
+        migration_id: u64,
+    ) -> Result<MigrationSnapshotMeta, AgreementError> {
+        migration::get_migration_snapshot_meta(&env, migration_id)
+    }
+
+    /// Get an individual snapshot entry by migration ID and index.
+    pub fn get_migration_snapshot_entry(
+        env: Env,
+        migration_id: u64,
+        index: u32,
+    ) -> Result<SnapshotEntry, AgreementError> {
+        migration::get_migration_snapshot_entry(&env, migration_id, index)
+    }
+
+    /// Get the latest validation report for a migration.
+    pub fn get_validation_report(
+        env: Env,
+        migration_id: u64,
+    ) -> Result<ValidationReport, AgreementError> {
+        migration::get_validation_report(&env, migration_id)
+    }
+
+    /// Get the ordered list of all migration IDs.
+    pub fn get_migration_history(env: Env) -> Vec<u64> {
+        migration::get_migration_history(&env)
+    }
+
+    /// Get the currently active (locked) migration ID, if any.
+    pub fn get_active_migration(env: Env) -> Option<u64> {
+        migration::get_active_migration(&env)
     }
 }

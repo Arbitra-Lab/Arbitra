@@ -2,10 +2,13 @@
 #![allow(unused_results)]
 
 use crate::{
-    types::{ActionType, Config, ProposalStatus},
-    Contract, ContractClient,
+    types::{ActionType, Config, ContractVersion, ProposalStatus, VersionStatus},
+    AgreementError, Contract, ContractClient,
 };
-use soroban_sdk::{testutils::Address as _, Address, Bytes, Env, Vec};
+use soroban_sdk::{
+    testutils::{Address as _, Ledger},
+    Address, Bytes, Env, String, Vec,
+};
 
 fn create_contract() -> (Env, ContractClient<'static>, Address) {
     let env = Env::default();
@@ -227,4 +230,77 @@ fn test_approve_and_execute_workflow() {
     // Verify status is Executed
     let proposal = client.try_get_proposal(&proposal_id).unwrap().unwrap();
     assert_eq!(proposal.status, ProposalStatus::Executed);
+}
+
+// ─── Contract Upgrade Authorization Tests ──────────────────────────────────
+
+#[test]
+fn test_contract_upgrade_requires_signatures_and_timelock() {
+    const SEVEN_DAYS: u64 = 7 * 24 * 60 * 60;
+
+    let (env, client, _admin) = create_contract();
+    let admin1 = Address::generate(&env);
+    let admin2 = Address::generate(&env);
+    let admin3 = Address::generate(&env);
+    let outsider = Address::generate(&env);
+
+    let mut admins = Vec::new(&env);
+    admins.push_back(admin1.clone());
+    admins.push_back(admin2.clone());
+    admins.push_back(admin3);
+    client.initialize_multisig(&admins, &2);
+
+    let signed = String::from_str(&env, "signed");
+    let unsigned = String::from_str(&env, "unsigned");
+    let notes = String::from_str(&env, "Upgrade to 1.0.0");
+    let wasm_hash = Bytes::from_array(&env, &[7u8; 32]);
+    let version = ContractVersion {
+        major: 1,
+        minor: 0,
+        patch: 0,
+        label: String::from_str(&env, "v1"),
+        status: VersionStatus::Active,
+        hash: Bytes::new(&env),
+        updated_at: 0,
+    };
+
+    // Only a multi-sig admin can propose or approve.
+    let result =
+        client.try_propose_contract_upgrade(&outsider, &signed, &wasm_hash, &notes, &SEVEN_DAYS);
+    assert_eq!(result, Err(Ok(AgreementError::Unauthorized)));
+
+    client.propose_contract_upgrade(&admin1, &signed, &wasm_hash, &notes, &SEVEN_DAYS);
+    client.propose_contract_upgrade(&admin1, &unsigned, &wasm_hash, &notes, &SEVEN_DAYS);
+
+    let result = client.try_approve_contract_upgrade(&outsider, &signed);
+    assert_eq!(result, Err(Ok(AgreementError::Unauthorized)));
+
+    // The proposer already counts as one signature and cannot sign twice.
+    let result = client.try_approve_contract_upgrade(&admin1, &signed);
+    assert_eq!(result, Err(Ok(AgreementError::AlreadyApproved)));
+    assert_eq!(client.approve_contract_upgrade(&admin2, &signed), 2);
+
+    // Enough signatures, but one second before the timelock ends.
+    let eta = client.get_upgrade_proposal(&signed).eta;
+    env.ledger().with_mut(|li| li.timestamp = eta - 1);
+    let result = client.try_execute_contract_upgrade(&admin1, &signed, &version);
+    assert_eq!(result, Err(Ok(AgreementError::TimelockEtaNotReached)));
+
+    // Timelock has ended, but only the proposer has signed.
+    env.ledger().with_mut(|li| li.timestamp = eta);
+    let result = client.try_execute_contract_upgrade(&admin1, &unsigned, &version);
+    assert_eq!(result, Err(Ok(AgreementError::InsufficientApprovals)));
+
+    // Rejected attempts leave no trace in the version history.
+    assert_eq!(client.get_version_history().len(), 0);
+    assert!(!client.get_upgrade_proposal(&signed).executed);
+
+    // Both requirements met: the approved hash is recorded, once.
+    client.execute_contract_upgrade(&admin1, &signed, &version);
+    assert!(client.get_upgrade_proposal(&signed).executed);
+    assert_eq!(client.get_version_history().len(), 1);
+    assert_eq!(client.get_version().hash, wasm_hash);
+
+    let result = client.try_execute_contract_upgrade(&admin1, &signed, &version);
+    assert_eq!(result, Err(Ok(AgreementError::ProposalAlreadyExecuted)));
 }

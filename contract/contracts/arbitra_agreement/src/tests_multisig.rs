@@ -526,3 +526,47 @@ fn test_proposal_workflow_end_to_end() {
     let proposal = client.try_get_proposal(&proposal_id).unwrap().unwrap();
     assert_eq!(proposal.status, crate::types::ProposalStatus::Executed);
 }
+
+#[test]
+fn test_approved_proposal_expires_if_not_executed() {
+    // Must match multi_sig.rs's PROPOSAL_EXPIRY_SECONDS.
+    const PROPOSAL_EXPIRY_SECONDS: u64 = 7 * 24 * 60 * 60;
+
+    let (env, client, _admin) = create_contract();
+    let admin1 = Address::generate(&env);
+    let admin2 = Address::generate(&env);
+    let admin3 = Address::generate(&env);
+
+    let mut admins = Vec::new(&env);
+    admins.push_back(admin1.clone());
+    admins.push_back(admin2.clone());
+    admins.push_back(admin3.clone());
+    client.initialize_multisig(&admins, &2);
+
+    let data = Bytes::from_array(&env, &[1, 2, 3]);
+    let proposal_id =
+        client.propose_action(&admin1, &ActionType::UpdateConfig, &None, &data, &None);
+    client.approve_action(&admin2, &proposal_id);
+    let expiry = client.get_proposal(&proposal_id).expiry;
+    assert_eq!(expiry, env.ledger().timestamp() + PROPOSAL_EXPIRY_SECONDS);
+
+    // Still executable at the last second of the window.
+    env.ledger().with_mut(|li| li.timestamp = expiry);
+    assert_eq!(
+        client.get_proposal_status(&proposal_id),
+        (crate::types::ProposalStatus::Approved, true)
+    );
+
+    // One second later it can be neither executed nor approved further.
+    env.ledger().with_mut(|li| li.timestamp = expiry + 1);
+    assert_eq!(
+        client.get_proposal_status(&proposal_id),
+        (crate::types::ProposalStatus::Expired, false)
+    );
+
+    let result = client.try_execute_action(&admin1, &proposal_id, &data);
+    assert_eq!(result, Err(Ok(AgreementError::ProposalExpired)));
+
+    let result = client.try_approve_action(&admin3, &proposal_id);
+    assert_eq!(result, Err(Ok(AgreementError::ProposalExpired)));
+}

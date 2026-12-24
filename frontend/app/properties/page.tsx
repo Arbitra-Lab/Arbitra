@@ -6,6 +6,12 @@ import { apiClient } from '@/lib/api-client';
 import { recordActivity } from '@/lib/activity-log';
 import { PropertyDetailsModal } from '@/components/properties/PropertyDetailsModal';
 import { SaveSearchButton } from '@/components/properties/SaveSearchButton';
+import { useI18nStore, type SupportedLocale } from '@/lib/i18n';
+import {
+  getLocalizedDescription,
+  type LocalizedDescriptions,
+} from '@/lib/properties/descriptions';
+import { collectPropertyVideos } from '@/lib/properties/videos';
 import {
   DEFAULT_PROPERTY_FILTERS,
   filterProperties,
@@ -14,6 +20,10 @@ import {
   type PropertySearchFilters,
   type SearchableProperty,
 } from '@/lib/property-search';
+import {
+  propertyHostingBadges,
+  type PropertyHostingDetails,
+} from '@/lib/hosting-preferences';
 
 // Leaflet needs `window`, so the map is only ever loaded in the browser.
 const PropertyMap = dynamic(
@@ -31,10 +41,12 @@ const PropertyMap = dynamic(
   },
 );
 
-interface PropertyRecord extends SearchableProperty {
+interface PropertyRecord extends SearchableProperty, PropertyHostingDetails {
   id: string;
   title: string;
   description?: string | null;
+  /** Descriptions per language, written in the listing editor. */
+  descriptions?: LocalizedDescriptions | null;
   city?: string | null;
   state?: string | null;
   country?: string | null;
@@ -43,6 +55,9 @@ interface PropertyRecord extends SearchableProperty {
   bathrooms?: number | null;
   area?: number | string | null;
   images?: Array<{ url: string; isPrimary?: boolean; sortOrder?: number }>;
+  videos?: unknown;
+  videoUrl?: string | null;
+  virtualTourUrl?: string | null;
   latitude?: number | string | null;
   longitude?: number | string | null;
 }
@@ -205,9 +220,9 @@ function FilterFields({
           Availability
         </h3>
         <label className="mb-3 block text-sm text-text-muted">
-          Check-in
+          Available starting…
           <input
-            aria-label="Availability start date"
+            aria-label="Available starting date"
             type="date"
             value={filters.availabilityStart}
             onChange={(event) =>
@@ -217,7 +232,7 @@ function FilterFields({
           />
         </label>
         <label className="block text-sm text-text-muted">
-          Check-out
+          Available until (optional)
           <input
             aria-label="Availability end date"
             type="date"
@@ -230,7 +245,8 @@ function FilterFields({
           />
         </label>
         <p className="mt-2 text-xs text-text-muted">
-          Listings must be available for every selected date.
+          Listings must be open on the start date, and on every date through
+          the end date when one is set.
         </p>
       </section>
 
@@ -271,7 +287,24 @@ function FilterFields({
   );
 }
 
-function PropertyCard({ property }: { property: PropertyRecord }) {
+function PropertyCard({
+  property,
+  onViewAvailability,
+}: {
+  property: PropertyRecord;
+  onViewAvailability: (propertyId: string) => void;
+}) {
+  locale,
+}: {
+  property: PropertyRecord;
+  locale: SupportedLocale;
+}) {
+  onSelect,
+}: {
+  property: PropertyRecord;
+  onSelect: (propertyId: string) => void;
+}) {
+  const videoCount = collectPropertyVideos(property).length;
   const image = property.images
     ?.slice()
     .sort(
@@ -282,6 +315,7 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
   const location = [property.city, property.state, property.country]
     .filter(Boolean)
     .join(', ');
+  const hostingBadges = propertyHostingBadges(property);
 
   return (
     <article className="overflow-hidden rounded-2xl border border-border-subtle bg-surface shadow-card">
@@ -306,7 +340,7 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
         </p>
         <h2 className="mt-1 text-lg font-semibold">{property.title}</h2>
         <p className="mt-2 line-clamp-2 min-h-10 text-sm text-text-muted">
-          {property.description ||
+          {getLocalizedDescription(property, locale) ||
             'Contact the property manager for more details.'}
         </p>
         <div className="mt-4 flex flex-wrap gap-3 text-sm text-text-muted">
@@ -316,18 +350,58 @@ function PropertyCard({ property }: { property: PropertyRecord }) {
           )}
           {property.area != null && <span>{property.area} m²</span>}
         </div>
+        {hostingBadges.length > 0 && (
+          <ul
+            aria-label="Hosting preferences"
+            className="mt-3 flex flex-wrap gap-2"
+          >
+            {hostingBadges.map((badge) => (
+              <li
+                key={badge}
+                className="rounded-full border border-border-subtle bg-surface-raised px-2.5 py-0.5 text-xs font-medium text-text-muted"
+              >
+                {badge}
+              </li>
+            ))}
+          </ul>
+        )}
         <p className="mt-4 text-xl font-bold">
           {property.currency || 'USD'} {Number(property.price).toLocaleString()}
           <span className="ml-1 text-sm font-normal text-text-muted">
             / month
           </span>
         </p>
+        <button
+          type="button"
+          onClick={() => onViewAvailability(property.id)}
+          className="mt-4 w-full rounded-lg border border-border-subtle px-4 py-2 text-sm font-semibold hover:bg-surface-raised"
+        >
+          View availability
+        </button>
+        <div className="mt-4 flex items-center justify-between gap-3">
+          {videoCount > 0 ? (
+            <span className="rounded-full border border-border-subtle px-3 py-1 text-xs text-text-muted">
+              {videoCount} video{videoCount === 1 ? '' : 's'}
+            </span>
+          ) : (
+            <span />
+          )}
+          <button
+            type="button"
+            onClick={() => onSelect(property.id)}
+            aria-label={`View details for ${property.title}`}
+            className="rounded-lg border border-border-subtle px-3 py-1.5 text-sm font-semibold"
+          >
+            View details
+          </button>
+        </div>
       </div>
     </article>
   );
 }
 
 export default function PropertiesPage() {
+  const locale = useI18nStore((state) => state.locale);
   const [properties, setProperties] = useState<PropertyRecord[]>([]);
   const [filters, setFilters] = useState(DEFAULT_PROPERTY_FILTERS);
   const [visibleFilters, setVisibleFilters] = useState(
@@ -491,6 +565,14 @@ export default function PropertiesPage() {
   const clearFilters = () => updateFilters(DEFAULT_PROPERTY_FILTERS);
   const selectedProperty =
     filteredProperties.find((property) => property.id === selectedId) ?? null;
+  const localizedSelectedProperty = useMemo(
+    () =>
+      selectedProperty && {
+        ...selectedProperty,
+        description: getLocalizedDescription(selectedProperty, locale) || null,
+      },
+    [locale, selectedProperty],
+  );
   const currentQuery = serializePropertyFilters(
     filters,
     new URLSearchParams(),
@@ -648,7 +730,13 @@ export default function PropertiesPage() {
           ) : (
             <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
               {filteredProperties.map((property) => (
-                <PropertyCard key={property.id} property={property} />
+                <PropertyCard
+                  key={property.id}
+                  property={property}
+                  onViewAvailability={handleSelect}
+                  locale={locale}
+                  onSelect={handleSelect}
+                />
               ))}
             </div>
           )}
@@ -656,7 +744,7 @@ export default function PropertiesPage() {
       </div>
 
       <PropertyDetailsModal
-        property={selectedProperty}
+        property={localizedSelectedProperty}
         onClose={() => setSelectedId(null)}
       />
 

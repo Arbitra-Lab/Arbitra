@@ -177,9 +177,34 @@ describe('API Key E2E Tests', () => {
       expect(validatedNew).not.toBeNull();
       expect(validatedNew!.id).toBe(newKeyId);
 
-      // Old key should now be invalid/expired
+      // Old key stays valid during the 30-day deprecation grace period
       const validatedOldAfter = await developerService.validateKey(oldRawKey);
-      expect(validatedOldAfter).toBeNull();
+      expect(validatedOldAfter).not.toBeNull();
+      expect(validatedOldAfter!.id).toBe(keyId);
+    });
+
+    it('should invalidate the old key once the deprecation grace period has elapsed', async () => {
+      // First create a key
+      const createResponse = await request(app.getHttpServer())
+        .post('/developer/api-keys')
+        .set('Authorization', `Bearer ${jwtToken}`)
+        .send({ name: 'Grace Period Test Key' });
+
+      const keyId = createResponse.body.id;
+      const oldRawKey = createResponse.body.key;
+
+      await request(app.getHttpServer())
+        .post(`/developer/api-keys/${keyId}/rotate`)
+        .set('Authorization', `Bearer ${jwtToken}`)
+        .expect(201);
+
+      // Force the grace period to have elapsed
+      const pastGracePeriod = new Date(Date.now() - 1000);
+      await apiKeyRepository.update(keyId, { expiresAt: pastGracePeriod });
+
+      const validatedOldAfterGrace =
+        await developerService.validateKey(oldRawKey);
+      expect(validatedOldAfterGrace).toBeNull();
     });
 
     it('should reject rotation for non-existent key', async () => {

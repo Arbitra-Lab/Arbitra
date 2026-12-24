@@ -8,6 +8,7 @@ export type ContractStatus = 'ACTIVE' | 'PENDING' | 'EXPIRED';
 
 export interface ContractParty {
   name: string;
+  email?: string;
   walletAddress: string;
   role: 'USER' | 'ADMIN';
 }

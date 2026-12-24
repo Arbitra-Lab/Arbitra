@@ -607,6 +607,20 @@ export class DisputesService {
         disputeId: dispute.id,
         phase: DisputePhase.RESOLVED,
         category: dispute.disputeType,
+      // #12 — notify both parties that the dispute (and any linked escrow)
+      // has been resolved. These go through the rate-limited socket channel.
+      const partyIds = this.disputePartyIds(dispute);
+      realtimeEvents.disputeStatus({
+        userIds: partyIds,
+        disputeId: dispute.disputeId,
+        status: DisputeStatus.RESOLVED,
+        resolution: resolveDisputeDto.resolution,
+      });
+      realtimeEvents.escrowReleased({
+        userIds: partyIds,
+        disputeId: dispute.disputeId,
+        agreementId: dispute.agreement?.id,
+        resolution: resolveDisputeDto.resolution,
       });
 
       // #12 — notify both parties that the dispute (and any linked escrow)

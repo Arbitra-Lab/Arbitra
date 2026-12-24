@@ -4,34 +4,38 @@
   "reporters": [
     "html",
     "clear-text",
-    "progress"
+    "progress",
+    "json"
   ],
   "testRunner": "jest",
   "plugins": [
-    "@stryker-mutator/jest-runner",
-    "@stryker-mutator/typescript-checker"
+    "@stryker-mutator/jest-runner"
   ],
   "jest": {
     "projectType": "custom",
-    "configFile": "package.json",
+    "configFile": "jest.stryker.config.js",
     "enableFindRelatedTests": true
   },
   "coverageAnalysis": "perTest",
-  "checkers": [
-    "typescript"
-  ],
-  "tsconfigFile": "tsconfig.json",
   "mutate": [
-    "src/**/*.ts",
+    "src/**/*.service.ts",
+    "src/**/*.utils.ts",
+    "src/**/*.guard.ts",
+    "src/**/*.interceptor.ts",
+    "src/**/*.pipe.ts",
+    "src/**/*.filter.ts",
+    "src/**/*.strategy.ts",
     "!src/**/*.spec.ts",
     "!src/**/__tests__/**/*.ts",
     "!src/database/migrations/*.ts",
-    "!src/main.ts"
+    "!src/main.ts",
+    "!src/modules/kyc/**/*.ts",
+    "!src/modules/reviews/**/*.ts"
   ],
   "thresholds": {
     "high": 80,
     "low": 60,
-    "break": 0
+    "break": 80
   },
   "tempDirName": "stryker-tmp"
 }

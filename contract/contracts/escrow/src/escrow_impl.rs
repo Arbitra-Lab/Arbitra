@@ -1,13 +1,19 @@
 //! Core escrow lifecycle logic: creation, funding, approvals, and release.
 //! Implements checks-effects-interactions pattern for reentrancy safety.
-use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, String};
+use soroban_sdk::{contract, contractimpl, token, xdr::ToXdr, Address, BytesN, Env, String, Vec};
 
 use crate::access::AccessControl;
+use crate::auth_matrix;
+use crate::contract_ref;
+use crate::circuit_breaker::CircuitBreaker;
 use crate::dispute::DisputeHandler;
 use crate::errors::EscrowError;
+use crate::event_index;
 use crate::events;
 use crate::rate_limit;
 use crate::storage::EscrowStorage;
+use crate::time_lock;
+use crate::types::{CircuitBreakerConfig, CircuitBreakerState, PendingPayout};
 use crate::types::{Escrow, EscrowStatus, ReleaseApproval, ReleaseRecord, TimeoutConfig};
 use crate::upgrade;
 
@@ -229,9 +235,15 @@ impl EscrowContract {
             ];
             EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-            // INTERACTIONS: Token transfer from escrow contract to release target
-            let token_client = token::Client::new(&env, &escrow.token);
-            token_client.transfer(&env.current_contract_address(), &release_to, &escrow.amount);
+            // INTERACTIONS: Token transfer from escrow contract to release target,
+            // guarded by the circuit breaker (deferred on failure).
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
+                &release_to,
+                escrow.amount,
+            );
         }
 
         Ok(())
@@ -285,11 +297,12 @@ impl EscrowContract {
         ];
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.depositor,
-            &escrow.amount,
+            escrow.amount,
         );
 
         events::escrow_timeout(&env, escrow_id);
@@ -371,11 +384,12 @@ impl EscrowContract {
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
         // INTERACTIONS: Token transfer from escrow contract to beneficiary
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.beneficiary,
-            &escrow.amount,
+            escrow.amount,
         );
 
         // Emit AutoReleased event
@@ -572,8 +586,7 @@ impl EscrowContract {
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
         // INTERACTIONS: Token transfer
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(&env.current_contract_address(), &recipient, &amount);
+        CircuitBreaker::payout_or_defer(&env, &escrow_id, &escrow.token, &recipient, amount);
 
         // Emit event
         events::partial_release(
@@ -674,8 +687,7 @@ impl EscrowContract {
         EscrowStorage::add_release_record(&env, &escrow_id, release_record);
 
         // INTERACTIONS: Token transfer of the tranche to the beneficiary
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(&env.current_contract_address(), &recipient, &amount);
+        CircuitBreaker::payout_or_defer(&env, &escrow_id, &escrow.token, &recipient, amount);
 
         // Emit event with running accounting
         events::partial_release(
@@ -797,24 +809,27 @@ impl EscrowContract {
         ];
         EscrowStorage::clear_approval_counts(&env, &escrow_id, &targets, &signers);
 
-        // INTERACTIONS: Token transfers
-        let token_client = token::Client::new(&env, &escrow.token);
+        // INTERACTIONS: Token transfers (circuit-breaker guarded)
 
         // Transfer damage amount to landlord (beneficiary)
         if damage_amount > 0 {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 &escrow.beneficiary,
-                &damage_amount,
+                damage_amount,
             );
         }
 
         // Transfer refund to tenant (depositor)
         if refund_amount > 0 {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 &escrow.depositor,
-                &refund_amount,
+                refund_amount,
             );
         }
 
@@ -1063,25 +1078,30 @@ impl EscrowContract {
         escrow.status = EscrowStatus::Released;
         EscrowStorage::save(&env, &escrow);
 
-        // INTERACTIONS: distribute funds
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        // INTERACTIONS: distribute funds (circuit-breaker guarded)
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.beneficiary,
-            &beneficiary_share,
+            beneficiary_share,
         );
         if let Some(platform_governance) = &escrow.platform_governance {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 platform_governance,
-                &governance_share,
+                governance_share,
             );
         }
         if let Some(agent_referral) = &escrow.agent_referral {
-            token_client.transfer(
-                &env.current_contract_address(),
+            CircuitBreaker::payout_or_defer(
+                &env,
+                &escrow_id,
+                &escrow.token,
                 agent_referral,
-                &agent_share,
+                agent_share,
             );
         }
 
@@ -1142,15 +1162,83 @@ impl EscrowContract {
         EscrowStorage::save(&env, &escrow);
 
         // INTERACTIONS
-        let token_client = token::Client::new(&env, &escrow.token);
-        token_client.transfer(
-            &env.current_contract_address(),
+        CircuitBreaker::payout_or_defer(
+            &env,
+            &escrow_id,
+            &escrow.token,
             &escrow.depositor,
-            &escrow.amount,
+            escrow.amount,
         );
 
         events::safety_deposit_withdrawn(&env, escrow_id, escrow.amount);
         Ok(())
+    }
+
+    // --- Circuit Breaker Functions ---
+
+    /// Get the circuit breaker guarding calls to an external contract
+    /// (e.g. a token). A contract that was never called reports `Closed`.
+    pub fn get_circuit_breaker(env: Env, target: Address) -> CircuitBreakerState {
+        CircuitBreaker::get_state(&env, &target)
+    }
+
+    /// Get the contract-level circuit breaker configuration.
+    pub fn get_circuit_breaker_config(env: Env) -> CircuitBreakerConfig {
+        CircuitBreaker::get_config(&env)
+    }
+
+    /// Set the circuit breaker configuration (system admin only).
+    ///
+    /// CHECKS:
+    /// - Caller must be system admin
+    /// - `failure_threshold` must be at least 1
+    /// - `recovery_timeout_secs` must be positive
+    pub fn set_circuit_breaker_config(
+        env: Env,
+        caller: Address,
+        config: CircuitBreakerConfig,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+
+        if config.failure_threshold == 0 || config.recovery_timeout_secs == 0 {
+            return Err(EscrowError::InvalidCircuitBreakerConfig);
+        }
+
+        CircuitBreaker::set_config(&env, &config);
+        Ok(())
+    }
+
+    /// Manually close the circuit for an external contract (system admin only).
+    /// Use once the external contract is known to be healthy again.
+    pub fn reset_circuit_breaker(
+        env: Env,
+        caller: Address,
+        target: Address,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+
+        CircuitBreaker::reset(&env, &target);
+        Ok(())
+    }
+
+    /// Get payouts of an escrow that were deferred because the token call
+    /// failed or its circuit was open.
+    pub fn get_pending_payouts(env: Env, escrow_id: BytesN<32>) -> Vec<PendingPayout> {
+        CircuitBreaker::get_pending_payouts(&env, &escrow_id)
+    }
+
+    /// Retry the deferred payouts of an escrow through the circuit breaker.
+    /// Funds only ever go to the recipients recorded when the payout was
+    /// deferred, so anyone may trigger the retry.
+    ///
+    /// Returns the number of payouts still pending after this attempt.
+    pub fn retry_pending_payouts(env: Env, escrow_id: BytesN<32>) -> Result<u32, EscrowError> {
+        if CircuitBreaker::get_pending_payouts(&env, &escrow_id).is_empty() {
+            return Err(EscrowError::NoPendingPayouts);
+        }
+        Ok(CircuitBreaker::retry_pending_payouts(&env, &escrow_id))
     }
 
     // --- Upgrade Functions ---
@@ -1191,5 +1279,322 @@ impl EscrowContract {
         proposal_id: String,
     ) -> Result<upgrade::UpgradeProposal, EscrowError> {
         upgrade::get_upgrade_proposal(&env, proposal_id)
+    }
+
+    // ── Event Index Query API (PR #595) ────────────────────────────────────────
+
+    /// Return all indexed event records for a given user address.
+    ///
+    /// Uses the per-user inverted index with a bloom-filter fast-path.
+    /// O(1) storage read + O(matches) iterate; returns empty Vec when the
+    /// bloom filter reports definite absence.
+    pub fn query_events_by_user(
+        env: Env,
+        user: Address,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_user(&env, &user)
+    }
+
+    /// Return all indexed event records for a given escrow id.
+    pub fn query_events_by_escrow(
+        env: Env,
+        escrow_id: BytesN<32>,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_escrow(&env, &escrow_id)
+    }
+
+    /// Return all indexed event records of a given event type.
+    pub fn query_events_by_type(
+        env: Env,
+        event_type: event_index::EventType,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_type(&env, &event_type)
+    }
+
+    /// Return all indexed event records with timestamps in `[start_ts, end_ts]`.
+    ///
+    /// Linear scan of the global chronological list; exits early once
+    /// `record.timestamp > end_ts`.
+    pub fn query_events_by_timestamp(
+        env: Env,
+        start_ts: u64,
+        end_ts: u64,
+    ) -> soroban_sdk::Vec<event_index::EventRecord> {
+        event_index::EventIndex::query_by_timestamp_range(&env, start_ts, end_ts)
+    }
+
+    /// Bloom-filter membership check: has `user` ever appeared in an event?
+    ///
+    /// Returns `false` if definitely absent, `true` if probably present.
+    /// O(1) — single storage read.
+    pub fn bloom_has_user(env: Env, user: Address) -> bool {
+        event_index::EventIndex::bloom_has_user(&env, &user)
+    }
+
+    /// Bloom-filter membership check: has `escrow_id` ever appeared in an event?
+    pub fn bloom_has_escrow(env: Env, escrow_id: BytesN<32>) -> bool {
+        event_index::EventIndex::bloom_has_escrow(&env, &escrow_id)
+    }
+
+    // ── Authorization Matrix API (PR #597) ────────────────────────────────────
+
+    /// Override the quorum rule for an operation (system admin only).
+    ///
+    /// `required` must be in `[1, eligible.len()]`.
+    ///
+    /// # Errors
+    /// - `NotAuthorized` if `caller` is not the system admin.
+    /// - `InvalidState` if the rule is degenerate (`required == 0` or
+    ///   `required > eligible.len()`).
+    pub fn set_operation_quorum(
+        env: Env,
+        caller: Address,
+        op: auth_matrix::Operation,
+        rule: auth_matrix::QuorumRule,
+    ) -> Result<(), EscrowError> {
+        // Only the system admin may change quorum rules.
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        auth_matrix::AuthMatrix::set_quorum(&env, op, rule)
+    }
+
+    /// Retrieve the active quorum rule for an operation.
+    ///
+    /// Returns the admin-set override if one exists, otherwise the built-in
+    /// default for that operation.
+    pub fn get_operation_quorum(
+        env: Env,
+        op: auth_matrix::Operation,
+    ) -> auth_matrix::QuorumRule {
+        auth_matrix::AuthMatrix::get_quorum(&env, &op)
+    }
+
+    /// Record a matrix-based signature for an operation on an escrow.
+    ///
+    /// Validates the caller's role against the active quorum rule, guards
+    /// against duplicates, and returns `true` once quorum is reached.
+    ///
+    /// **Callers must be a party to the specified escrow.**
+    ///
+    /// # Errors
+    /// - `EscrowNotFound` if escrow does not exist.
+    /// - `NotAuthorized` if signer is not a party or not eligible for the op.
+    /// - `AlreadySigned` if signer has already recorded a signature for this
+    ///   (escrow, operation) pair.
+    pub fn matrix_sign(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+        op: auth_matrix::Operation,
+    ) -> Result<bool, EscrowError> {
+        let escrow =
+            EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        auth_matrix::AuthMatrix::record_signature(&env, &escrow, op, &caller)
+    }
+
+    /// Return the current signature count for `(escrow_id, op)`.
+    pub fn matrix_sig_count(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+    ) -> u32 {
+        auth_matrix::AuthMatrix::signature_count(&env, &escrow_id, &op)
+    }
+
+    /// Return `true` if `signer` has already recorded a signature for
+    /// `(escrow_id, op)`.
+    pub fn matrix_has_signed(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+        signer: Address,
+    ) -> bool {
+        auth_matrix::AuthMatrix::has_signed(&env, &escrow_id, &op, &signer)
+    }
+
+    /// Return `true` if `signer` is eligible to sign `op` for `escrow_id`.
+    pub fn matrix_is_eligible(
+        env: Env,
+        escrow_id: BytesN<32>,
+        op: auth_matrix::Operation,
+        signer: Address,
+    ) -> Result<bool, EscrowError> {
+        let escrow =
+            EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        Ok(auth_matrix::AuthMatrix::is_eligible(&env, &escrow, &op, &signer))
+    }
+
+    // ── Cross-Contract Reference API (Issue #598) ──────────────────────────────
+
+    /// Register a versioned reference to another contract (system admin only).
+    pub fn register_contract_ref(
+        env: Env,
+        caller: Address,
+        contract_id: Address,
+        label: soroban_sdk::String,
+        min_version: u32,
+        max_version: u32,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::register_ref(&env, contract_id, label, min_version, max_version)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Update an existing contract reference (system admin only).
+    pub fn update_contract_ref(
+        env: Env,
+        caller: Address,
+        contract_id: Address,
+        label: soroban_sdk::String,
+        min_version: u32,
+        max_version: u32,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::update_ref(&env, contract_id, label, min_version, max_version)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Remove a contract reference (system admin only).
+    pub fn remove_contract_ref(
+        env: Env,
+        caller: Address,
+        label: soroban_sdk::String,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        contract_ref::ContractRegistry::remove_ref(&env, &label)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    /// Retrieve a stored contract reference.
+    pub fn get_contract_ref(
+        env: Env,
+        label: soroban_sdk::String,
+    ) -> Result<contract_ref::ContractRef, EscrowError> {
+        contract_ref::ContractRegistry::get_ref(&env, &label)
+            .map_err(|_| EscrowError::EscrowNotFound)
+    }
+
+    /// List all registered contract reference labels.
+    pub fn list_contract_refs(env: Env) -> soroban_sdk::Vec<soroban_sdk::String> {
+        contract_ref::ContractRegistry::list_refs(&env)
+    }
+
+    /// Validate a contract reference: call `contract_version()` on the target
+    /// and confirm the reported version is within the stored range.
+    pub fn validate_contract_ref(
+        env: Env,
+        label: soroban_sdk::String,
+    ) -> Result<u32, EscrowError> {
+        contract_ref::ContractRegistry::validate_ref(&env, &label)
+            .map_err(|_| EscrowError::NotAuthorized)
+    }
+
+    // ── Time-Lock API (Issue #596) ─────────────────────────────────────────────
+
+    /// Attach a time lock to an escrow (system admin or arbiter only).
+    ///
+    /// All state-changing operations on this escrow will fail once
+    /// `ledger.timestamp() >= deadline`.
+    pub fn set_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+        deadline: u64,
+    ) -> Result<(), EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        let is_admin = AccessControl::is_system_admin(&env, &caller).is_ok();
+        let is_arbiter = AccessControl::is_arbiter(&escrow, &caller).is_ok();
+        if !is_admin && !is_arbiter {
+            return Err(EscrowError::NotAuthorized);
+        }
+        caller.require_auth();
+        time_lock::TimeLockManager::set_lock(&env, escrow_id, deadline)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Replace the deadline of an existing time lock (system admin only).
+    pub fn update_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+        deadline: u64,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::update_lock(&env, &escrow_id, deadline)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Remove a time lock (system admin only).
+    pub fn remove_time_lock(
+        env: Env,
+        caller: Address,
+        escrow_id: BytesN<32>,
+    ) -> Result<(), EscrowError> {
+        AccessControl::is_system_admin(&env, &caller)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::remove_lock(&env, &escrow_id)
+            .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Read the time lock for an escrow.
+    pub fn get_time_lock(
+        env: Env,
+        escrow_id: BytesN<32>,
+    ) -> Result<time_lock::TimeLock, EscrowError> {
+        time_lock::TimeLockManager::get_lock(&env, &escrow_id)
+            .map_err(|_| EscrowError::EscrowNotFound)
+    }
+
+    /// Return `true` if the time lock for `escrow_id` has expired.
+    pub fn is_time_lock_expired(env: Env, escrow_id: BytesN<32>) -> bool {
+        time_lock::TimeLockManager::is_expired(&env, &escrow_id)
+    }
+
+    /// Propose a mutual deadline extension.
+    ///
+    /// Either depositor or beneficiary may propose a new (later) deadline.
+    /// The other party must call `confirm_time_lock_extension` to apply it.
+    pub fn request_time_lock_extension(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+        new_deadline: u64,
+    ) -> Result<(), EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::request_extension(
+            &env,
+            &escrow_id,
+            &caller,
+            &escrow.depositor,
+            &escrow.beneficiary,
+            new_deadline,
+        )
+        .map_err(|_| EscrowError::InvalidState)
+    }
+
+    /// Confirm a pending deadline extension (must be called by the other party).
+    ///
+    /// Returns the new deadline on success.
+    pub fn confirm_time_lock_extension(
+        env: Env,
+        escrow_id: BytesN<32>,
+        caller: Address,
+    ) -> Result<u64, EscrowError> {
+        let escrow = EscrowStorage::get(&env, &escrow_id).ok_or(EscrowError::EscrowNotFound)?;
+        caller.require_auth();
+        time_lock::TimeLockManager::confirm_extension(
+            &env,
+            &escrow_id,
+            &caller,
+            &escrow.depositor,
+            &escrow.beneficiary,
+        )
+        .map_err(|_| EscrowError::InvalidState)
     }
 }

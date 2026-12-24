@@ -22,6 +22,33 @@ export enum PropertyType {
   OTHER = 'other',
 }
 
+export enum PropertyVideoCategory {
+  TOUR = 'tour',
+  NEIGHBORHOOD = 'neighborhood',
+  WALKTHROUGH = 'walkthrough',
+  AMENITIES = 'amenities',
+  OTHER = 'other',
+}
+
+export enum PropertyVideoProvider {
+  UPLOAD = 'upload',
+  YOUTUBE = 'youtube',
+  VIMEO = 'vimeo',
+  MATTERPORT = 'matterport',
+}
+
+/** A video or virtual tour attached to a listing (#568). */
+export interface PropertyVideo {
+  url: string;
+  provider: PropertyVideoProvider;
+  category: PropertyVideoCategory;
+  title?: string | null;
+  durationSeconds?: number | null;
+  storageKey?: string | null;
+  thumbnailUrl?: string | null;
+  sortOrder?: number;
+}
+
 export enum ListingStatus {
   DRAFT = 'draft',
   PUBLISHED = 'published',
@@ -127,6 +154,13 @@ export class Property {
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   videoUrl: string | null;
+
+  /** Uploaded videos, YouTube/Vimeo embeds and Matterport tours (#568). */
+  @Column({
+    type: process.env.DB_TYPE === 'sqlite' ? 'simple-json' : 'jsonb',
+    nullable: true,
+  })
+  videos: PropertyVideo[] | null;
 
   @Column({ type: 'varchar', length: 500, nullable: true })
   floorPlanUrl: string | null;

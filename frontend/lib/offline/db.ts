@@ -12,6 +12,15 @@ export interface OfflineEntity {
   version: number;
 }
 
+export interface FormDraftRecord<T = unknown> {
+  /** Stable id of the form, e.g. `quick-agreement` or `payment:AGR-1`. */
+  id: string;
+  values: T;
+  /** Server `updatedAt` of the edited entity when editing started. */
+  baseVersion?: string;
+  updatedAt: number;
+}
+
 export interface SyncQueueItem {
   id: string;
   action: 'create' | 'update' | 'delete';
@@ -21,12 +30,21 @@ export interface SyncQueueItem {
   timestamp: number;
   retries: number;
   lastError?: string;
+  /**
+   * Server `updatedAt` of the entity when the user started editing offline.
+   * Used to detect changes made on the server in the meantime.
+   */
+  baseVersion?: string;
+  /** Send even if the server copy changed (the user chose their version). */
+  force?: boolean;
 }
 
 export interface ConflictRecord {
   id: string;
   entity: string;
   entityId: string;
+  /** The queued action that conflicted, so it can be replayed. */
+  action?: SyncQueueItem['action'];
   localVersion: unknown;
   serverVersion: unknown;
   timestamp: number;
@@ -36,7 +54,7 @@ export interface ConflictRecord {
 // ─── Constants ───────────────────────────────────────────────────────────────
 
 const DB_NAME = 'arbitra_offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 const STORES = {
   PROPERTIES: 'properties',
@@ -47,6 +65,7 @@ const STORES = {
   SYNC_QUEUE: 'sync_queue',
   CONFLICTS: 'conflicts',
   METADATA: 'metadata',
+  FORM_DRAFTS: 'form_drafts',
 } as const;
 
 // ─── Database Initialization ─────────────────────────────────────────────────
@@ -62,6 +81,11 @@ function openDatabase(): Promise<IDBDatabase> {
     request.onerror = () => reject(request.error);
     request.onsuccess = () => {
       dbInstance = request.result;
+      // Let a newer tab upgrade the schema instead of blocking it.
+      dbInstance.onversionchange = () => {
+        dbInstance?.close();
+        dbInstance = null;
+      };
       resolve(dbInstance);
     };
 
@@ -131,6 +155,11 @@ function openDatabase(): Promise<IDBDatabase> {
       // Metadata for sync state
       if (!db.objectStoreNames.contains(STORES.METADATA)) {
         db.createObjectStore(STORES.METADATA, { keyPath: 'key' });
+      }
+
+      // Auto-saved form state for critical forms (added in version 2)
+      if (!db.objectStoreNames.contains(STORES.FORM_DRAFTS)) {
+        db.createObjectStore(STORES.FORM_DRAFTS, { keyPath: 'id' });
       }
     };
   });
@@ -351,6 +380,50 @@ export async function getMetadata<T>(key: string): Promise<T | null> {
         | undefined;
       resolve(result ? result.value : null);
     };
+    request.onerror = () => reject(request.error);
+  });
+}
+
+// ─── Form Drafts ─────────────────────────────────────────────────────────────
+
+export async function saveFormDraft<T>(
+  draft: Omit<FormDraftRecord<T>, 'updatedAt'>,
+): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([STORES.FORM_DRAFTS], 'readwrite');
+    const store = transaction.objectStore(STORES.FORM_DRAFTS);
+    const record: FormDraftRecord<T> = { ...draft, updatedAt: Date.now() };
+    const request = store.put(record);
+
+    request.onsuccess = () => resolve();
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function getFormDraft<T>(
+  id: string,
+): Promise<FormDraftRecord<T> | null> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([STORES.FORM_DRAFTS], 'readonly');
+    const store = transaction.objectStore(STORES.FORM_DRAFTS);
+    const request = store.get(id);
+
+    request.onsuccess = () =>
+      resolve((request.result as FormDraftRecord<T> | undefined) ?? null);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export async function deleteFormDraft(id: string): Promise<void> {
+  const db = await openDatabase();
+  return new Promise((resolve, reject) => {
+    const transaction = db.transaction([STORES.FORM_DRAFTS], 'readwrite');
+    const store = transaction.objectStore(STORES.FORM_DRAFTS);
+    const request = store.delete(id);
+
+    request.onsuccess = () => resolve();
     request.onerror = () => reject(request.error);
   });
 }

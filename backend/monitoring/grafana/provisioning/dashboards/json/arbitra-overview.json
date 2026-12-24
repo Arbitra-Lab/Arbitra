@@ -1,0 +1,89 @@
+{
+  "title": "Arbitra Overview (Logs + Metrics + Traces)",
+  "uid": "arbitra-overview",
+  "schemaVersion": 39,
+  "version": 1,
+  "editable": true,
+  "tags": ["arbitra", "observability"],
+  "timezone": "utc",
+  "time": { "from": "now-6h", "to": "now" },
+  "refresh": "30s",
+  "links": [],
+  "panels": [
+    {
+      "id": 1,
+      "type": "text",
+      "title": "Runbooks",
+      "gridPos": { "h": 3, "w": 24, "x": 0, "y": 0 },
+      "options": {
+        "mode": "markdown",
+        "content": "When a panel below goes red, start from **[backend/docs/deployment/runbooks/README.md](https://github.com/Arbitra-Lab/Arbitra/blob/main/backend/docs/deployment/runbooks/README.md)** — each alert in [ALERTING_RULES.md](https://github.com/Arbitra-Lab/Arbitra/blob/main/backend/docs/ALERTING_RULES.md) links to the runbook that covers it."
+      }
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "HTTP error rate (5xx)",
+      "description": "Backs the HighErrorRate / CriticalExceptionRate alerts. See HIGH_ERROR_RATE_RUNBOOK.md.",
+      "gridPos": { "h": 8, "w": 12, "x": 0, "y": 3 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "sum(rate(http_requests_total{status=~\"5..\"}[5m])) / sum(rate(http_requests_total[5m]))",
+          "legendFormat": "5xx ratio"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": { "unit": "percentunit", "thresholds": { "steps": [{ "value": 0, "color": "green" }, { "value": 0.05, "color": "red" }] } },
+        "overrides": []
+      }
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Database connection pool utilisation",
+      "description": "Backs DatabaseConnectionPoolExhausted / HighDatabaseConnections. See DATABASE_SLOW_PERFORMANCE_RUNBOOK.md.",
+      "gridPos": { "h": 8, "w": 12, "x": 12, "y": 3 },
+      "datasource": { "type": "prometheus", "uid": "prometheus" },
+      "targets": [
+        {
+          "datasource": { "type": "prometheus", "uid": "prometheus" },
+          "expr": "db_connection_pool_active_connections",
+          "legendFormat": "active connections"
+        }
+      ],
+      "fieldConfig": { "defaults": { "unit": "short" }, "overrides": [] }
+    },
+    {
+      "id": 4,
+      "type": "logs",
+      "title": "Recent error logs (click a line's TraceID to jump to its trace)",
+      "description": "Loki's derivedFields config (datasources.yml) turns each log line's traceId field into a link into the matching Jaeger trace below.",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 11 },
+      "datasource": { "type": "loki", "uid": "loki" },
+      "options": { "showTime": true, "enableLogDetails": true, "sortOrder": "Descending" },
+      "targets": [
+        {
+          "datasource": { "type": "loki", "uid": "loki" },
+          "expr": "{job=\"arbitra-backend\"} | json | level=~\"ERROR|FATAL\""
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "traces",
+      "title": "Traces (open one from a log line's TraceID link, or search here)",
+      "description": "Jaeger datasource with tracesToLogsV2/tracesToMetrics configured (datasources.yml) so a span correlates back to the logs and metrics for the same window and service.",
+      "gridPos": { "h": 10, "w": 24, "x": 0, "y": 21 },
+      "datasource": { "type": "jaeger", "uid": "jaeger" },
+      "targets": [
+        {
+          "datasource": { "type": "jaeger", "uid": "jaeger" },
+          "queryType": "search",
+          "service": "arbitra-backend"
+        }
+      ]
+    }
+  ]
+}

@@ -95,6 +95,23 @@ These values are source-derived conservative estimates and should be treated as 
 
 - Prefer append-only or segmented history storage as extension counts grow.
 
+### Current state of the hot paths
+
+Checked against the contract source. `optimize_operation` returns fixed strings,
+so it can suggest work that is already done. Check this table before starting.
+
+| Operation                   | Already in the code                                                  | Still open                                                                  |
+| --------------------------- | -------------------------------------------------------------------- | --------------------------------------------------------------------------- |
+| `create_agreement`          | Validation runs before storage access; `AgreementCount` is read once | Nothing from the list above                                                 |
+| `make_payment_with_token`   | Agreement read once; rate lookup skipped for the agreement's token   | Measure before changing                                                     |
+| `release_escrow_with_token` | Zero-balance transfer skipped                                        | Agreement and frozen-flag reads use separate keys                           |
+| `resolve_dispute`           | One write of the dispute record; no token transfer                   | Nothing from the list above                                                 |
+| `propose_extension`         | -                                                                    | The whole `ExtensionHistory` vector is read and rewritten on every proposal |
+
+`resolve_dispute` is implemented in the `dispute_resolution` contract, not in
+`arbitra_agreement`. The estimate returned for it assumes a token transfer that
+the function does not make.
+
 ## 6. Performance Checklist
 
 - [ ] Baseline measured before optimization

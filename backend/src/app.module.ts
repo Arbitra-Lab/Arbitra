@@ -21,6 +21,7 @@ import { StellarModule } from './modules/stellar/stellar.module';
 import { DisputesModule } from './modules/disputes/disputes.module';
 import { GovernanceModule } from './modules/governance/governance.module';
 import { MonitoringModule } from './modules/monitoring/monitoring.module';
+import { CaptchaModule } from './modules/security/captcha/captcha.module';
 import { StatusModule } from './modules/status/status.module';
 import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { SnakeNamingStrategy } from 'typeorm-naming-strategies';
@@ -39,6 +40,7 @@ import { SentryModule } from '@sentry/nestjs/setup';
 import { StorageModule } from './modules/storage/storage.module';
 import { ReviewsModule } from './modules/reviews/reviews.module';
 import { FeedbackModule } from './modules/feedback/feedback.module';
+import { SupportModule } from './modules/support/support.module';
 import { DeveloperModule } from './modules/developer/developer.module';
 import { SearchModule } from './modules/search/search.module';
 import { JobQueueService } from './common/services/job-queue.service';
@@ -192,6 +194,7 @@ import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
     DisputesModule,
     GovernanceModule,
     MonitoringModule,
+    CaptchaModule,
     StatusModule,
     // Load HealthModule only when not generating OpenAPI (avoids loading broken @nestjs/terminus in script)
     ...(process.env.OPENAPI_GENERATE !== 'true'
@@ -206,6 +209,7 @@ import { TimeoutInterceptor } from './common/interceptors/timeout.interceptor';
     StorageModule,
     ReviewsModule,
     FeedbackModule,
+    SupportModule,
     DeveloperModule,
     SearchModule,
     CleanupModule,

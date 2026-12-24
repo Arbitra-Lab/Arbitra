@@ -142,6 +142,29 @@ SECURITY_CSP_ENABLED=true        # enable Content-Security-Policy
 
 ---
 
+## Backup Encryption (#634)
+
+Database backups (`scripts/backup-db.sh`, `k8s/backup-cronjob.yaml`) are
+encrypted with AES-256-CBC (via `openssl enc -pbkdf2`) before they ever touch
+local disk or S3 — on top of, not instead of, S3's own server-side encryption.
+
+**Environment variables:**
+
+```
+# Required in production; base64-encoded key from your KMS/Vault secret store
+BACKUP_ENCRYPTION_KEY_BASE64=<base64>
+
+# Optional: use a customer-managed KMS key for the S3-side encryption too,
+# instead of S3's own AES256-managed keys
+BACKUP_KMS_KEY_ID=<kms-key-id-or-arn>
+
+# Local/dev escape hatch only — never set in production
+BACKUP_ALLOW_UNENCRYPTED=true
+```
+
+`verify-backup.sh` and `backup-restore-drill.sh` decrypt automatically when
+given a `.sql.gz.enc` file and `BACKUP_ENCRYPTION_KEY_BASE64` is set.
+
 ## Key Management
 
 | Concern           | Recommendation                                                                                            |

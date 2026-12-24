@@ -6,6 +6,9 @@ import {
   HttpCode,
   UseGuards,
   Query,
+  Param,
+  Request,
+  BadRequestException,
 } from '@nestjs/common';
 import { MetricsService } from './metrics.service';
 import { AlertService } from './alert.service';
@@ -14,6 +17,10 @@ import { DatabaseMonitorService } from './database-monitor.service';
 import { WebhookSignatureGuard } from '../webhooks/guards/webhook-signature.guard';
 import { WebhookSecret } from '../webhooks/decorators/webhook-secret.decorator';
 import { ApiTags, ApiOperation, ApiQuery } from '@nestjs/swagger';
+import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../auth/guards/roles.guard';
+import { Roles } from '../auth/decorators/roles.decorator';
+import { UserRole } from '../users/entities/user.entity';
 
 @ApiTags('Monitoring')
 @Controller()
@@ -74,5 +81,32 @@ export class MonitoringController {
   async handleAlert(@Body() alert: any) {
     await this.alertService.handleAlert(alert);
     return { status: 'received' };
+  }
+
+  @Get('api/alerts/active')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary:
+      'List currently firing alerts and their acknowledgment/escalation state',
+  })
+  getActiveAlerts() {
+    return this.alertService.getActiveAlerts();
+  }
+
+  @Post('api/alerts/:fingerprint/acknowledge')
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(UserRole.ADMIN, UserRole.SUPER_ADMIN)
+  @ApiOperation({
+    summary:
+      'Acknowledge a firing alert, deferring its next escalation tier (#653)',
+  })
+  acknowledgeAlert(@Param('fingerprint') fingerprint: string, @Request() req) {
+    const by = req.user?.email ?? req.user?.id;
+    if (!by) {
+      throw new BadRequestException('Could not determine acknowledging user');
+    }
+    const acknowledged = this.alertService.acknowledge(fingerprint, by);
+    return { acknowledged };
   }
 }

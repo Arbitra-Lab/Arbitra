@@ -1,3 +1,5 @@
+import type { GranularNotificationPreferences } from '@/lib/settings/notification-preferences';
+
 export type ThemePreference = 'light' | 'dark' | 'system';
 
 export interface NotificationPreferences {
@@ -11,6 +13,8 @@ export interface NotificationPreferences {
     criticalAlerts: boolean;
   };
   inAppSummary: boolean;
+  /** Event type × channel × urgency matrix, quiet hours and digest (#569). */
+  granular: GranularNotificationPreferences;
 }
 
 export interface UserPreferences {

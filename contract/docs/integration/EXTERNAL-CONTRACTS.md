@@ -252,6 +252,66 @@ pub fn conditional_escrow_release(
 }
 ```
 
+### 4.3 Supporting Disputes with the `get_case` Interface
+
+`dispute_resolution` can arbitrate cases from any contract that implements `get_case`. The `escrow` contract already does. When someone calls `raise_dispute`, the arbitration contract calls `get_case` on its configured registry to find the parties and the case status.
+
+**Required interface:**
+
+```rust
+use soroban_sdk::{contracttype, Address, Env, String};
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum CaseStatus {
+    Draft,
+    Pending,
+    Active,
+    Completed,
+    Cancelled,
+    Terminated,
+    Disputed,
+}
+
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Case {
+    pub case_id: String,
+    pub claimant: Address,
+    pub respondent: Address,
+    pub status: CaseStatus,
+}
+
+// Inside your #[contractimpl] block:
+pub fn get_case(env: Env, case_id: String) -> Option<Case>;
+```
+
+Soroban decodes these types by name, so the field and variant names must match exactly.
+
+**Rules for implementers:**
+
+- Return `None` for an unknown or malformed `case_id` instead of panicking. `raise_dispute` then fails with `CaseNotFound`.
+- Return `Active` only while the case can be disputed. Any other status fails with `InvalidCaseState`.
+- Set `claimant` and `respondent` to the two parties. Only they can raise a dispute.
+- Use `case_id` values that are never reused. Each ID can be disputed only once per arbitration contract.
+
+**How `escrow` implements it:** `case_id` is the escrow ID written as 64 lowercase hexadecimal characters, without a `0x` prefix. The depositor is the claimant and the beneficiary is the respondent.
+
+| `EscrowStatus` | `CaseStatus` |
+| --- | --- |
+| `Pending` | `Pending` |
+| `Funded` | `Active` |
+| `Released` | `Completed` |
+| `Refunded` | `Cancelled` |
+| `Disputed` | `Disputed` |
+
+Call `raise_dispute` while the escrow is still `Funded`. Calling `initiate_dispute` on the escrow first changes its status to `Disputed`, and `raise_dispute` will then reject the case.
+
+**Limitations:**
+
+- Each `dispute_resolution` deployment uses one registry, set by `initialize`.
+- The interface is read-only. `dispute_resolution` does not call the registry when a dispute is resolved, so applying the outcome is a separate step.
+
 ## 5. Event Integration
 
 ### 5.1 Emitting Events

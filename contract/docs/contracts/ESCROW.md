@@ -746,6 +746,36 @@ for (const event of events.events) {
 }
 ```
 
+### Reconstructing an Escrow's History
+
+The contract stores only the **current** `Escrow` record. It does not keep state snapshots, and not every state change emits an escrow event, so an auditor or indexer has to combine several sources.
+
+| Action | Resulting status | Escrow event | Other on-chain evidence |
+|---|---|---|---|
+| `create` | `Pending` | None | `Escrow.created_at` |
+| `fund_escrow` | `Funded` | None | Token transfer into the contract |
+| `approve_release`, `approve_partial_release` (below threshold) | Unchanged | None | `Approvals(id)`, until cleared |
+| `approve_release` (second matching approval) | `Released` | None | Token transfer out of the contract |
+| `release_escrow_partial` | Unchanged | `partial_release` | `ReleaseHistory(id)` |
+| `release_partial` | Unchanged, or `Released` at zero balance | `partial_release` | `ReleaseHistory(id)` |
+| `release_with_deduction` | `Released` | `damage_deduction` | `ReleaseHistory(id)` |
+| `release_rent` | `Released` | `rent_released` | Token transfers out of the contract |
+| `claim_after_timeout` | `Released` | `auto_released` | Token transfer out of the contract |
+| `withdraw_safety_deposit` | `Refunded` | `safety_deposit_withdrawn` | Token transfer out of the contract |
+| `release_escrow_on_timeout` | `Refunded` | `escrow_timeout` | Token transfer out of the contract |
+| `initiate_dispute` | `Disputed` | None | `disputed_at` and `dispute_reason`, until resolved |
+| `resolve_dispute` | `Released` | None | Token transfer out of the contract |
+| `resolve_dispute_on_timeout` | `Refunded` | `dispute_timeout` | Token transfer out of the contract |
+| `freeze_escrow` / `unfreeze_escrow` | Unchanged | `escrow_frozen` / `escrow_unfrozen` | `is_frozen`, `frozen_at`, `freeze_reason` |
+
+Points to allow for when building an audit trail:
+
+- **Some data is erased.** Resolving a dispute clears `disputed_at` and `dispute_reason`. Starting a dispute clears the approval list, as do most release paths. Record these values off-chain while they are still present.
+- **`Released` does not identify the recipient.** `approve_release` and `resolve_dispute` set `Released` even when the funds go to the depositor. Use the token transfer to determine who was paid.
+- **`amount` is not always zero after a release.** Only the partial-release functions reduce it. After any other release or refund it still holds the final payout, so do not count it as funds held.
+- **`ReleaseHistory` is not a full ledger.** Only the three functions marked above write to it.
+- **RPC event retention is limited.** Index events and transactions continuously, and keep the ledger sequence and close time with each entry so that history can be queried by either.
+
 ---
 
 ## Error Codes

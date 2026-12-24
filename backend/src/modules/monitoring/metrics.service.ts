@@ -134,6 +134,13 @@ export class MetricsService implements OnModuleInit {
     registers: [this.registry],
   });
 
+  private readonly deprecatedApiUsage = new Counter({
+    name: 'deprecated_api_requests_total',
+    help: 'Total requests made to deprecated API versions',
+    labelNames: ['version', 'route', 'method'] as const,
+    registers: [this.registry],
+  });
+
   onModuleInit(): void {
     collectDefaultMetrics({ register: this.registry });
     this.logger.log('MetricsService initialised with prom-client');
@@ -209,6 +216,10 @@ export class MetricsService implements OnModuleInit {
 
   recordDispute(type: string, status: string): void {
     this.disputes.inc({ type, status });
+  }
+
+  recordDeprecatedApiUsage(version: string, route: string, method: string): void {
+    this.deprecatedApiUsage.inc({ version, route, method });
   }
 
   async getMetrics(): Promise<string> {

@@ -35,7 +35,7 @@ fi
 if [[ -n "${1:-}" ]]; then
   BACKUP_FILE="$1"
 else
-  BACKUP_FILE="$(ls -t "$BACKUP_DIR"/backup_*.sql.gz 2>/dev/null | head -n 1 || true)"
+  BACKUP_FILE="$(ls -t "$BACKUP_DIR"/backup_*.sql.gz.enc "$BACKUP_DIR"/backup_*.sql.gz 2>/dev/null | head -n 1 || true)"
 fi
 
 if [[ -z "$BACKUP_FILE" || ! -f "$BACKUP_FILE" ]]; then
@@ -54,10 +54,26 @@ echo "Starting restore drill against ${TARGET_DB} using ${BACKUP_FILE}"
 dropdb --if-exists -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" "$TARGET_DB"
 createdb -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" "$TARGET_DB"
 
-if [[ "$BACKUP_FILE" == *.gz ]]; then
-  gunzip -c "$BACKUP_FILE" | psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TARGET_DB" -v ON_ERROR_STOP=1 -q
+# Encrypted backups (#634) are decrypted to a temp file first.
+RESTORE_FILE="$BACKUP_FILE"
+DECRYPTED_TMP=""
+if [[ "$BACKUP_FILE" == *.enc ]]; then
+  if [[ -z "${BACKUP_ENCRYPTION_KEY_BASE64:-}" ]]; then
+    echo "Error: $BACKUP_FILE is encrypted but BACKUP_ENCRYPTION_KEY_BASE64 is not set" >&2
+    exit 1
+  fi
+  DECRYPTED_TMP="$(mktemp)"
+  openssl enc -d -aes-256-cbc -pbkdf2 -salt \
+    -pass "pass:${BACKUP_ENCRYPTION_KEY_BASE64}" \
+    -in "$BACKUP_FILE" -out "$DECRYPTED_TMP"
+  RESTORE_FILE="$DECRYPTED_TMP"
+fi
+trap '[[ -n "$DECRYPTED_TMP" ]] && rm -f "$DECRYPTED_TMP"' EXIT
+
+if [[ "$RESTORE_FILE" == *.gz || "$BACKUP_FILE" == *.gz.enc ]]; then
+  gunzip -c "$RESTORE_FILE" | psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TARGET_DB" -v ON_ERROR_STOP=1 -q
 else
-  psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TARGET_DB" -v ON_ERROR_STOP=1 -q -f "$BACKUP_FILE"
+  psql -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USERNAME" -d "$TARGET_DB" -v ON_ERROR_STOP=1 -q -f "$RESTORE_FILE"
 fi
 
 # Basic integrity smoke checks.

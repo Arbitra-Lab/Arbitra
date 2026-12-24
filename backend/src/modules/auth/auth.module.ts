@@ -16,6 +16,8 @@ import { AuthMetric } from './entities/auth-metric.entity';
 import { MfaDevice } from './entities/mfa-device.entity';
 import { JwtStrategy } from './strategies/jwt.strategy';
 import { RefreshTokenStrategy } from './strategies/refresh-token.strategy';
+import { GoogleOAuthStrategy } from './strategies/google-oauth.strategy';
+import { GithubOAuthStrategy } from './strategies/github-oauth.strategy';
 import { MfaService } from './services/mfa.service';
 import { PasswordPolicyService } from './services/password-policy.service';
 import { SessionCleanupService } from './cron/session-cleanup.service';
@@ -52,6 +54,8 @@ import { SessionCleanupService } from './cron/session-cleanup.service';
     PasswordPolicyService,
     JwtStrategy,
     RefreshTokenStrategy,
+    GoogleOAuthStrategy,
+    GithubOAuthStrategy,
     SessionCleanupService,
   ],
   exports: [

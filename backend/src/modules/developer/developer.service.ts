@@ -14,6 +14,7 @@ const KEY_BYTES = 32;
 const HASH_ALG = 'sha256';
 const DEFAULT_EXPIRATION_DAYS = 90;
 const WARNING_DAYS_BEFORE_EXPIRATION = 30;
+const ROTATION_GRACE_PERIOD_DAYS = 30;
 
 function hashKey(key: string): string {
   return createHash(HASH_ALG).update(key, 'utf8').digest('hex');
@@ -58,6 +59,7 @@ export class DeveloperService {
     });
 
     const saved = await this.apiKeyRepo.save(apiKey);
+
     return {
       id: saved.id,
       key: rawKey,
@@ -173,8 +175,13 @@ export class DeveloperService {
 
     await this.rotationHistoryRepo.save(rotationHistory);
 
-    // Mark old key as expired/rotated but keep for transition period
-    oldKey.status = ApiKeyStatus.EXPIRED;
+    // Keep the old key active but shorten its validity to the deprecation
+    // grace period so existing integrations have time to switch over.
+    const graceExpiry = new Date();
+    graceExpiry.setDate(graceExpiry.getDate() + ROTATION_GRACE_PERIOD_DAYS);
+    if (!oldKey.expiresAt || oldKey.expiresAt > graceExpiry) {
+      oldKey.expiresAt = graceExpiry;
+    }
     oldKey.rotatedAt = new Date();
     await this.apiKeyRepo.save(oldKey);
 

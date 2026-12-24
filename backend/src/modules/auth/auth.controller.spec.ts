@@ -1,4 +1,5 @@
 import { Test, TestingModule } from '@nestjs/testing';
+import { Reflector } from '@nestjs/core';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { AuthMetricsService } from './services/auth-metrics.service';
@@ -11,6 +12,8 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
 import { UserRole } from '../users/entities/user.entity';
 import { AuditService } from '../audit/audit.service';
+import { CaptchaService } from '../security/captcha/captcha.service';
+import { UsersService } from '../users/users.service';
 
 describe('AuthController', () => {
   let controller: AuthController;
@@ -73,6 +76,26 @@ describe('AuthController', () => {
         {
           provide: AuditService,
           useValue: { log: jest.fn() },
+        },
+        {
+          provide: Reflector,
+          useValue: { get: jest.fn().mockReturnValue(undefined) },
+        },
+        {
+          provide: CaptchaService,
+          useValue: {
+            isConfigured: jest.fn().mockReturnValue(false),
+            verify: jest.fn().mockResolvedValue({
+              success: true,
+              provider: 'disabled',
+            }),
+          },
+        },
+        {
+          provide: UsersService,
+          useValue: {
+            findByEmail: jest.fn().mockResolvedValue(null),
+          },
         },
       ],
     }).compile();

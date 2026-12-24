@@ -13,6 +13,8 @@ import {
   useResolveGenericAsset,
   type GenericEscrowResult,
 } from '@/lib/query/hooks/use-generic-escrow';
+import { PartyPicker } from '@/components/contacts';
+import { useSaveShortcut } from '@/lib/shortcuts';
 
 const inputClass =
   'mt-1 w-full rounded-lg border border-white/10 bg-slate-900/60 px-3 py-2 text-white';
@@ -87,6 +89,11 @@ export function GenericEscrowForm() {
     }
   };
 
+  // Ctrl/⌘+S (or the user's custom binding) creates the escrow.
+  useSaveShortcut(() => {
+    if (!create.isPending) void submit();
+  });
+
   const verifyAsset = async () => {
     try {
       const payload = toGenericEscrowPayload(form);
@@ -122,20 +129,23 @@ export function GenericEscrowForm() {
           value={form.agreementReference}
           onChange={(value) => update('agreementReference', value)}
         />
-        <Field
+        <PartyPicker
           label="Depositor public key"
           value={form.depositor}
           onChange={(value) => update('depositor', value)}
+          inputClassName={inputClass}
         />
-        <Field
+        <PartyPicker
           label="Beneficiary public key"
           value={form.beneficiary}
           onChange={(value) => update('beneficiary', value)}
+          inputClassName={inputClass}
         />
-        <Field
+        <PartyPicker
           label="Arbiter public key"
           value={form.arbiter}
           onChange={(value) => update('arbiter', value)}
+          inputClassName={inputClass}
         />
         <Field
           label="Amount"

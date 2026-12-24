@@ -1,6 +1,7 @@
 export * from './rate-limiting.module';
 export * from './services/rate-limit.service';
 export * from './services/abuse-detection.service';
+export * from './services/fingerprint.service';
 export * from './services/rate-limit-analytics.service';
 export * from './guards/rate-limit.guard';
 export * from './decorators/rate-limit.decorator';

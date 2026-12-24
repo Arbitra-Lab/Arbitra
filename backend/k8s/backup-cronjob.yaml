@@ -30,13 +30,28 @@ spec:
                 - /bin/sh
                 - -ec
                 - |
-                  apk add --no-cache aws-cli gzip
+                  apk add --no-cache aws-cli gzip openssl
+                  if [ -z "${BACKUP_ENCRYPTION_KEY_BASE64:-}" ]; then
+                    echo "ERROR: BACKUP_ENCRYPTION_KEY_BASE64 is not set; refusing to ship an unencrypted backup (#634)." >&2
+                    exit 1
+                  fi
                   TS="$(date +%Y%m%d_%H%M%S)"
                   FILE="/tmp/arbitra_backup_${TS}.sql.gz"
                   pg_dump "$DATABASE_URL" | gzip > "$FILE"
-                  aws s3 cp "$FILE" "s3://${BACKUP_S3_BUCKET}/full/arbitra_backup_${TS}.sql.gz" --sse AES256
+                  ENC_FILE="${FILE}.enc"
+                  openssl enc -aes-256-cbc -pbkdf2 -salt \
+                    -pass "pass:${BACKUP_ENCRYPTION_KEY_BASE64}" \
+                    -in "$FILE" -out "$ENC_FILE"
+                  rm -f "$FILE"
+                  NAME="arbitra_backup_${TS}.sql.gz.enc"
+                  if [ -n "${BACKUP_KMS_KEY_ID:-}" ]; then
+                    SSE_ARGS="--sse aws:kms --sse-kms-key-id ${BACKUP_KMS_KEY_ID}"
+                  else
+                    SSE_ARGS="--sse AES256"
+                  fi
+                  aws s3 cp "$ENC_FILE" "s3://${BACKUP_S3_BUCKET}/full/${NAME}" $SSE_ARGS
                   if [ -n "${BACKUP_REPLICA_S3_BUCKET:-}" ]; then
-                    aws s3 cp "$FILE" "s3://${BACKUP_REPLICA_S3_BUCKET}/full/arbitra_backup_${TS}.sql.gz" --region "${BACKUP_REPLICA_REGION:-eu-west-1}" --sse AES256
+                    aws s3 cp "$ENC_FILE" "s3://${BACKUP_REPLICA_S3_BUCKET}/full/${NAME}" --region "${BACKUP_REPLICA_REGION:-eu-west-1}" $SSE_ARGS
                   fi
                   # Retention: keep latest 30 days in primary/replica
                   aws s3 ls "s3://${BACKUP_S3_BUCKET}/full/" | awk '{print $4}' | while read -r f; do
@@ -57,6 +72,17 @@ spec:
                     secretKeyRef:
                       name: arbitra-backend-secrets
                       key: database_url
+                - name: BACKUP_ENCRYPTION_KEY_BASE64
+                  valueFrom:
+                    secretKeyRef:
+                      name: arbitra-backend-secrets
+                      key: backup_encryption_key_base64
+                - name: BACKUP_KMS_KEY_ID
+                  valueFrom:
+                    configMapKeyRef:
+                      name: arbitra-backend-config
+                      key: backup_kms_key_id
+                      optional: true
                 - name: BACKUP_S3_BUCKET
                   valueFrom:
                     configMapKeyRef:
