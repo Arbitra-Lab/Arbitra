@@ -21,6 +21,9 @@ import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { RolesGuard } from '../auth/guards/roles.guard';
 import { Roles } from '../auth/decorators/roles.decorator';
 import { UserRole } from '../users/entities/user.entity';
+import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { ServiceScopeGuard } from '../auth/guards/service-scope.guard';
+import { RequireServiceScope } from '../auth/decorators/require-service-scope.decorator';
 
 @ApiTags('Monitoring')
 @Controller()
@@ -33,22 +36,30 @@ export class MonitoringController {
   ) {}
 
   @Get('metrics')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:metrics')
   async getMetrics(): Promise<string> {
     return this.metricsService.getMetrics();
   }
 
   @Get('cache/stats')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:cache')
   getCacheStats() {
     return this.cacheService.getStats();
   }
 
   @Get('api/database/health')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:database')
   @ApiOperation({ summary: 'Get database health snapshot' })
   async getDatabaseHealth() {
     return this.databaseMonitorService.getHealthSnapshot();
   }
 
   @Get('api/database/history')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:database')
   @ApiOperation({ summary: 'Get database health history' })
   @ApiQuery({ name: 'count', required: false, example: 10 })
   async getDatabaseHistory(@Query('count') count?: string) {
@@ -57,18 +68,24 @@ export class MonitoringController {
   }
 
   @Get('api/database/pool')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:database')
   @ApiOperation({ summary: 'Get database connection pool metrics' })
   async getDatabasePoolMetrics() {
     return this.databaseMonitorService.getPoolMetrics();
   }
 
   @Get('api/database/size')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:database')
   @ApiOperation({ summary: 'Get database size metrics' })
   async getDatabaseSizeMetrics() {
     return this.databaseMonitorService.getSizeMetrics();
   }
 
   @Get('api/database/queries')
+  @UseGuards(ServiceAuthGuard, ServiceScopeGuard)
+  @RequireServiceScope('monitoring:database')
   @ApiOperation({ summary: 'Get database query performance metrics' })
   async getDatabaseQueryMetrics() {
     return this.databaseMonitorService.getQueryMetrics();

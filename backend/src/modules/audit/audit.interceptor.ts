@@ -39,7 +39,10 @@ export class AuditInterceptor implements NestInterceptor {
 
     const method = request.method;
     const url = request.url;
-    const user = request.user; // Assuming authentication middleware sets this
+    // Assuming authentication middleware sets this; a service-authenticated
+    // call (ServiceAuthGuard) has no end-user session, so fall back to its
+    // service identity so inter-service calls are still attributed.
+    const user = request.user ?? this.serviceAsAuditActor(request.service);
     const ipAddress = this.getClientIp(request);
     const userAgent = request.get('User-Agent');
 
@@ -98,6 +101,9 @@ export class AuditInterceptor implements NestInterceptor {
     '/audit',
     '/kyc',
     '/payments',
+    '/metrics',
+    '/cache/stats',
+    '/api/database',
   ];
 
   private shouldLogRequest(method: string, url: string): boolean {
@@ -158,6 +164,13 @@ export class AuditInterceptor implements NestInterceptor {
       default:
         return AuditAction.DATA_ACCESS;
     }
+  }
+
+  private serviceAsAuditActor(
+    service: { service: string; scopes: string[] } | undefined,
+  ): { id: string; email: string } | undefined {
+    if (!service) return undefined;
+    return { id: `service:${service.service}`, email: service.service };
   }
 
   private getClientIp(request: any): string {

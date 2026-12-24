@@ -1,7 +1,10 @@
 import { Module, MiddlewareConsumer, NestModule } from '@nestjs/common';
 import { HttpModule } from '@nestjs/axios';
+import { JwtModule } from '@nestjs/jwt';
 import { ScheduleModule } from '@nestjs/schedule';
 import { TypeOrmModule } from '@nestjs/typeorm';
+import { ServiceAuthGuard } from '../auth/guards/service-auth.guard';
+import { ServiceScopeGuard } from '../auth/guards/service-scope.guard';
 import { MetricsService } from './metrics.service';
 import { MetricsMiddleware } from './metrics.middleware';
 import { PerformanceMiddleware } from './performance.middleware';
@@ -20,6 +23,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
 @Module({
   imports: [
     HttpModule,
+    JwtModule.register({}),
     ScheduleModule.forRoot(),
     NotificationsModule,
     TypeOrmModule.forFeature([]),
@@ -36,6 +40,8 @@ import { NotificationsModule } from '../notifications/notifications.module';
     DatabaseMonitorService,
     WebhookSignatureService,
     WebhookSignatureGuard,
+    ServiceAuthGuard,
+    ServiceScopeGuard,
   ],
   exports: [
     MetricsService,
